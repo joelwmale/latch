@@ -61,6 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                           name: NSWorkspace.didWakeNotification, object: nil)
         registerHotKey(shortcut)
         installStatusItem()
+        installMainMenu()
 
         bench = Bench.fromArguments(controller: controller, catalog: catalog)
         bench?.onShowOnboarding = { [weak self] page in
@@ -94,6 +95,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         log.info("Launch at login status \(SMAppService.mainApp.status.rawValue, privacy: .public)")
     }
 
+    /// A Dock icon while the tour or Settings is open, like a regular app; menu bar only otherwise.
+    private func updateDockPresence() {
+        let windowOpen = onboardingWindow?.isVisible == true || settingsWindow?.isVisible == true
+        let policy: NSApplication.ActivationPolicy = windowOpen ? .regular : .accessory
+        guard NSApp.activationPolicy() != policy else { return }
+        NSApp.setActivationPolicy(policy)
+        if windowOpen { NSApp.activate() }
+    }
+
     @objc private func didWake() {
         catalog.reconcile()
     }
@@ -125,6 +135,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Quit Latch", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
         statusItem = item
+    }
+
+    /// Shown while the tour or Settings makes Latch a regular app. The Edit menu is what
+    /// makes ⌘C and ⌘V work in text fields.
+    private func installMainMenu() {
+        let main = NSMenu()
+        let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Hide Latch", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        appMenu.addItem(withTitle: "Quit Latch", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        main.addItem(withTitle: "Latch", action: nil, keyEquivalent: "").submenu = appMenu
+
+        let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        edit.addItem(.separator())
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        main.addItem(withTitle: "Edit", action: nil, keyEquivalent: "").submenu = edit
+
+        let window = NSMenu(title: "Window")
+        window.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        main.addItem(withTitle: "Window", action: nil, keyEquivalent: "").submenu = window
+        NSApp.windowsMenu = window
+        NSApp.mainMenu = main
     }
 
     /// The app icon's latch "L", as a template image for the menu bar.
@@ -217,6 +256,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if activate {
             NSApp.activate()
             onboardingWindow?.makeKeyAndOrderFront(nil)
+            updateDockPresence()
         } else {
             onboardingWindow?.orderFrontRegardless()
         }
@@ -230,19 +270,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false
             window.center()
+            window.delegate = self
             settingsWindow = window
         }
         NSApp.activate()
         settingsWindow?.makeKeyAndOrderFront(nil)
+        updateDockPresence()
     }
 }
 
 extension AppDelegate: NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
-        guard (notification.object as? NSWindow) === onboardingWindow else { return }
-        // Closing the tour any way counts as done; it stays in the menu bar menu.
-        OnboardingModel.isCompleted = true
-        onboardingWindow = nil
-        onboarding = nil
+        if (notification.object as? NSWindow) === onboardingWindow {
+            // Closing the tour any way counts as done; it stays in the menu bar menu.
+            OnboardingModel.isCompleted = true
+            onboardingWindow = nil
+            onboarding = nil
+        }
+        // After the close has finished, so the closing window no longer counts as visible.
+        DispatchQueue.main.async { self.updateDockPresence() }
     }
 }

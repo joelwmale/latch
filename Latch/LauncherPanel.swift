@@ -7,6 +7,7 @@ final class LauncherPanel: NSPanel {
     var onCommandComma: (() -> Void)?
     var onCommandReturn: (() -> Void)?
     var onCommandL: (() -> Void)?
+    var onCommandW: (() -> Void)?
     /// Returns false to let the field copy its own selected text.
     var onCommandC: (() -> Bool)?
 
@@ -49,6 +50,12 @@ final class LauncherPanel: NSPanel {
                 return true
             case "c":
                 if onCommandC?() == true { return true }
+            case "w":
+                onCommandW?()
+                return true
+            case "q", "h", "m":
+                // Meant for the app behind the panel, not for quitting or hiding Latch.
+                return true
             default:
                 break
             }

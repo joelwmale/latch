@@ -46,6 +46,7 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         panel.onCommandDigit = { [weak self] index in self?.activate(index: index) }
         panel.onCommandReturn = { [weak self] in self?.revealSelection() }
         panel.onCommandL = { [weak self] in self?.showLargeType() }
+        panel.onCommandW = { [weak self] in self?.hide(restoreFocus: true) }
         panel.onCommandC = { [weak self] in self?.copySelection() ?? false }
         panel.onCommandComma = { [weak self] in
             self?.hide(restoreFocus: false)
