@@ -72,18 +72,21 @@ final class ResultRowView: NSView {
         }
     }
 
-    func configure(_ item: LauncherItem, index: Int, selected: Bool, theme: Theme, icons: IconProvider) {
+    func configure(_ item: LauncherItem, index: Int, selected: Bool, armed: Bool, theme: Theme, icons: IconProvider) {
+        titleLabel.font = Self.titleFont
+        titleLabel.lineBreakMode = .byTruncatingTail
+        titleLabel.textColor = theme.primaryText
+        iconView.contentTintColor = nil
+        glyphLabel.isHidden = true
+        iconView.isHidden = false
+        representedPath = nil
+        var subtitle: String?
+
         switch item {
         case .app(let result):
             let record = result.record
             titleLabel.stringValue = record.displayName
-            titleLabel.font = Self.titleFont
-            titleLabel.lineBreakMode = .byTruncatingTail
-            subtitleLabel.stringValue = record.isSettingsPane ? "System Settings" : (record.path as NSString).abbreviatingWithTildeInPath
-            hasSubtitle = true
-            glyphLabel.isHidden = true
-            iconView.isHidden = false
-            iconView.contentTintColor = nil
+            subtitle = record.isSettingsPane ? "System Settings" : (record.path as NSString).abbreviatingWithTildeInPath
             representedPath = record.path
             if let cached = icons.cachedIcon(for: record) {
                 iconView.image = cached
@@ -94,43 +97,39 @@ final class ResultRowView: NSView {
                     self?.iconView.image = image
                 }
             }
-            setAccessibilityLabel(record.displayName)
+        case .file(let result):
+            titleLabel.stringValue = result.hit.name
+            subtitle = ((result.hit.path as NSString).deletingLastPathComponent as NSString).abbreviatingWithTildeInPath
+            showPathIcon(result.hit.path, icons: icons)
+        case .command(let result):
+            let command = result.command
+            titleLabel.stringValue = armed ? "\(command.name)?" : command.name
+            if armed {
+                subtitle = "Press ↩ again to confirm"
+            }
+            if let path = command.target?.path {
+                showPathIcon(path, icons: icons)
+            } else {
+                showSymbol(command.symbol, tint: armed ? Aura.orange : Aura.purple)
+            }
+        case .web(let result):
+            titleLabel.stringValue = result.title
+            subtitle = result.url.host
+            showSymbol("magnifyingglass.circle.fill", tint: Aura.blue)
+        case .action(let action):
+            titleLabel.stringValue = action.title
+            showSymbol(action.symbol, tint: Aura.purple, size: 22)
         case .answer(let answer):
-            representedPath = nil
             titleLabel.font = Self.answerFont
             // Cut long expressions from the left so the answer always shows.
             titleLabel.lineBreakMode = .byTruncatingHead
-            subtitleLabel.stringValue = answer.detail ?? ""
-            hasSubtitle = answer.detail != nil
-            glyphLabel.isHidden = true
-            iconView.isHidden = false
+            subtitle = answer.detail
             let symbol = switch answer.kind {
             case .math: "equal.circle.fill"
             case .currency: "dollarsign.arrow.trianglehead.counterclockwise.rotate.90"
             case .ratesUnavailable: "wifi.exclamationmark"
             }
-            iconView.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(pointSize: 26, weight: .regular))
-                ?? NSImage(systemSymbolName: "equal.circle.fill", accessibilityDescription: nil)
-            iconView.contentTintColor = answer.kind == .ratesUnavailable ? Aura.orange : Aura.green
-        case .emoji(let result):
-            representedPath = nil
-            titleLabel.font = Self.titleFont
-            titleLabel.lineBreakMode = .byTruncatingTail
-            let name = result.entry.name
-            titleLabel.stringValue = name.prefix(1).uppercased() + name.dropFirst()
-            subtitleLabel.stringValue = ""
-            hasSubtitle = false
-            iconView.isHidden = true
-            glyphLabel.isHidden = false
-            glyphLabel.stringValue = result.entry.emoji
-            setAccessibilityLabel("\(result.entry.emoji) \(name)")
-        }
-        subtitleLabel.isHidden = !hasSubtitle
-
-        accessoryLabel.stringValue = selected ? "↩" : (index < 9 ? "⌘\(index + 1)" : "")
-        titleLabel.textColor = theme.primaryText
-        if case .answer(let answer) = item {
+            showSymbol(symbol, tint: answer.kind == .ratesUnavailable ? Aura.orange : Aura.green)
             let muted = selected ? theme.selectedSecondaryText : theme.secondaryText
             let text = NSMutableAttributedString()
             if let expression = answer.expression {
@@ -143,9 +142,21 @@ final class ResultRowView: NSView {
             paragraph.lineBreakMode = .byTruncatingHead
             text.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: text.length))
             titleLabel.attributedStringValue = text
-            setAccessibilityLabel([answer.expression, answer.title].compactMap { $0 }.joined(separator: " equals "))
+        case .emoji(let result):
+            let name = result.entry.name
+            titleLabel.stringValue = name.prefix(1).uppercased() + name.dropFirst()
+            iconView.isHidden = true
+            glyphLabel.isHidden = false
+            glyphLabel.stringValue = result.entry.emoji
         }
-        subtitleLabel.textColor = selected ? theme.selectedSecondaryText : theme.secondaryText
+
+        hasSubtitle = subtitle != nil
+        subtitleLabel.stringValue = subtitle ?? ""
+        subtitleLabel.isHidden = !hasSubtitle
+        setAccessibilityLabel(accessibilityText(for: item, armed: armed))
+
+        accessoryLabel.stringValue = selected ? "↩" : (index < 9 ? "⌘\(index + 1)" : "")
+        subtitleLabel.textColor = armed ? Aura.orange : (selected ? theme.selectedSecondaryText : theme.secondaryText)
         accessoryLabel.textColor = selected ? theme.selectedAccessoryText : theme.accessoryText
 
         CATransaction.begin()
@@ -156,6 +167,35 @@ final class ResultRowView: NSView {
         CATransaction.commit()
         setAccessibilitySelected(selected)
         needsLayout = true
+    }
+
+    private func showPathIcon(_ path: String, icons: IconProvider) {
+        representedPath = path
+        if let cached = icons.cachedIcon(forPath: path) {
+            iconView.image = cached
+            return
+        }
+        iconView.image = nil
+        icons.icon(forPath: path) { [weak self] image in
+            guard self?.representedPath == path else { return }
+            self?.iconView.image = image
+        }
+    }
+
+    private func showSymbol(_ name: String, tint: NSColor, size: CGFloat = 26) {
+        iconView.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: size, weight: .regular))
+            ?? NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)
+        iconView.contentTintColor = tint
+    }
+
+    private func accessibilityText(for item: LauncherItem, armed: Bool) -> String {
+        switch item {
+        case .answer(let answer): [answer.expression, answer.title].compactMap { $0 }.joined(separator: " equals ")
+        case .emoji(let result): "\(result.entry.emoji) \(result.entry.name)"
+        case .command(let result): armed ? "\(result.command.name), press Return again to confirm" : result.command.name
+        default: titleLabel.stringValue
+        }
     }
 
     override func mouseDown(with event: NSEvent) {

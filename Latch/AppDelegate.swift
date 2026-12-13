@@ -6,6 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var usage: UsageStore!
     private var memory: QueryMemory!
     private var rates: RatesStore!
+    private var webSearches: WebSearchStore!
     private var aliases: AliasStore!
     private var catalog: AppCatalog!
     private var model: LauncherModel!
@@ -33,10 +34,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         engine.update(aliases: aliases.aliases)
         let emoji = Bundle.main.url(forResource: "emoji", withExtension: "json")
             .flatMap { try? EmojiIndex(contentsOf: $0, usage: usage, memory: memory) }
-        model = LauncherModel(engine: engine, emoji: emoji, answers: QuickAnswers(rates: rates))
+        webSearches = WebSearchStore(storeURL: directory.appendingPathComponent("searches.json"))
+        model = LauncherModel(engine: engine, emoji: emoji, answers: QuickAnswers(rates: rates),
+                              commands: CommandIndex(usage: usage, memory: memory, runningApps: CommandRunner.runningApps),
+                              webSearches: webSearches, files: SpotlightFileSearch())
         rates.onChange = { [weak self] in self?.model.ratesDidChange() }
 
-        controller = LauncherController(model: model, launcher: AppLauncher(usage: usage), paster: TextPaster(), usage: usage, icons: icons)
+        controller = LauncherController(model: model, launcher: AppLauncher(usage: usage), commands: CommandRunner(usage: usage), paster: TextPaster(), usage: usage, icons: icons)
         controller.onOpenSettings = { [weak self] in self?.openSettings() }
         activationObserver = ActivationObserver(usage: usage)
 
@@ -157,6 +161,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         settings.onRequestPasteAccess = {
             TextPaster().requestAccess()
+        }
+        settings.webSearches = webSearches.searches
+        settings.onWebSearchesChange = { [weak self] list in
+            self?.webSearches.set(list)
         }
         settingsModel = settings
         return settings

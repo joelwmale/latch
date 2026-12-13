@@ -25,6 +25,21 @@ final class IconProvider {
     /// Calls back on the main thread, immediately if the icon is in memory.
     func icon(for record: AppRecord, completion: @escaping (NSImage) -> Void) {
         let key = cacheKey(record)
+        fetch(key: key, completion: completion) { [self] in load(record, key: key) }
+    }
+
+    func cachedIcon(forPath path: String) -> NSImage? {
+        lock.withLock { memory["path:" + path] }
+    }
+
+    /// Icons for files and running apps: kept in memory only, since they come and go.
+    func icon(forPath path: String, completion: @escaping (NSImage) -> Void) {
+        fetch(key: "path:" + path, completion: completion) { [self] in
+            render(NSWorkspace.shared.icon(forFile: path)).map(image(from:)) ?? NSWorkspace.shared.icon(forFile: path)
+        }
+    }
+
+    private func fetch(key: String, completion: @escaping (NSImage) -> Void, produce: @escaping () -> NSImage) {
         lock.lock()
         if let image = memory[key] {
             lock.unlock()
@@ -40,7 +55,7 @@ final class IconProvider {
         lock.unlock()
 
         queue.async { [self] in
-            let image = load(record, key: key)
+            let image = produce()
             lock.lock()
             memory[key] = image
             let waiting = inFlight.removeValue(forKey: key) ?? []
@@ -66,18 +81,23 @@ final class IconProvider {
             return image(from: rep)
         }
         let source = NSWorkspace.shared.icon(forFile: record.path)
+        guard let rep = render(source) else { return source }
+        if let png = rep.representation(using: .png, properties: [:]) {
+            try? png.write(to: file, options: .atomic)
+        }
+        return image(from: rep)
+    }
+
+    private func render(_ source: NSImage) -> NSBitmapImageRep? {
         guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Self.pixelSize, pixelsHigh: Self.pixelSize,
                                          bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return source }
+                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
         NSGraphicsContext.current?.imageInterpolation = .high
         source.draw(in: NSRect(x: 0, y: 0, width: Self.pixelSize, height: Self.pixelSize))
         NSGraphicsContext.restoreGraphicsState()
-        if let png = rep.representation(using: .png, properties: [:]) {
-            try? png.write(to: file, options: .atomic)
-        }
-        return image(from: rep)
+        return rep
     }
 
     private func image(from rep: NSBitmapImageRep) -> NSImage {

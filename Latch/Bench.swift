@@ -59,13 +59,43 @@ final class Bench {
         case "select": benchSelect(query: args.first ?? "", times: Int(args.dropFirst().first ?? "") ?? 1)
         case "query": benchQuery(args)
         case "motion": benchMotion()
+        case "files": benchFiles(args, timings: [])
         case "onboarding": benchOnboarding(page: Int(args.first ?? "") ?? 0, seconds: Double(args.dropFirst().first ?? "") ?? 3)
-        case "hold": benchHold(query: args.first ?? "", seconds: Double(args.dropFirst().first ?? "") ?? 3, down: Int(args.dropFirst(2).first ?? "") ?? 0)
+        case "hold": benchHold(query: args.first ?? "", seconds: Double(args.dropFirst().first ?? "") ?? 3,
+                               down: Int(args.dropFirst(2).first ?? "") ?? 0, state: args.dropFirst(3).first ?? "")
         default: finish("unknown mode \(mode)")
         }
     }
 
     // MARK: - Modes
+
+    /// Time from typing a query to its first Spotlight file row, over the given queries.
+    private func benchFiles(_ queries: [String], timings: [Double]) {
+        guard let query = queries.first else {
+            var stats = LatencyStats()
+            timings.forEach { stats.add($0) }
+            emit("files: query -> first file row: \(stats)")
+            return finish()
+        }
+        controller.show(activate: false)
+        let start = ProcessInfo.processInfo.systemUptime
+        controller.type(query)
+        func poll() {
+            let elapsed = (ProcessInfo.processInfo.systemUptime - start) * 1000
+            let files = controller.model.items.compactMap { item -> String? in
+                if case .file(let result) = item { return (result.hit.path as NSString).abbreviatingWithTildeInPath }
+                return nil
+            }
+            if !files.isEmpty || elapsed > 3000 {
+                emit(String(format: "files %@ %.0fms %@", query, elapsed, files.joined(separator: " | ")))
+                controller.hide(restoreFocus: false)
+                after(0.2) { self.benchFiles(Array(queries.dropFirst()), timings: files.isEmpty ? timings : timings + [elapsed]) }
+                return
+            }
+            after(0.005, poll)
+        }
+        poll()
+    }
 
     private func benchOnboarding(page: Int, seconds: Double) {
         guard let window = onShowOnboarding?(page), let screen = window.screen else { return finish("no window") }
@@ -186,14 +216,19 @@ final class Bench {
     }
 
     private func benchQuery(_ queries: [String]) {
-        controller.show()
+        controller.show(activate: false)
         for query in queries {
             controller.type(query)
             let names = controller.model.items.prefix(3).compactMap { item -> String? in
-                if case .answer(let answer) = item { return "= \(answer.title)" }
-                if case .app(let result) = item { return result.record.displayName }
-                if case .emoji(let result) = item { return result.entry.emoji }
-                return nil
+                switch item {
+                case .answer(let answer): return "= \(answer.title)"
+                case .app(let result): return result.record.displayName
+                case .emoji(let result): return result.entry.emoji
+                case .command(let result): return "[\(result.command.name)]"
+                case .web(let result): return result.title
+                case .file(let result): return "file:\(result.hit.name)"
+                case .action(let action): return action.title
+                }
             }
             emit("query \(query) -> \(names.joined(separator: ", "))")
         }
@@ -203,10 +238,17 @@ final class Bench {
 
     /// Opens the panel with a query and keeps it up, printing its frame in screen
     /// coordinates (top-left origin) for `screencapture -R`.
-    private func benchHold(query: String, seconds: TimeInterval, down: Int) {
+    /// `state` is "actions" to list the selection's actions or "armed" to arm it.
+    private func benchHold(query: String, seconds: TimeInterval, down: Int, state: String) {
         controller.show(activate: false)
         controller.type(query)
         if down > 0 { controller.model.moveSelection(by: down) }
+        if state == "actions", let item = controller.model.selectedItem {
+            controller.model.showActions(ItemAction.actions(for: item, isRunning: true))
+        }
+        if state == "armed", let item = controller.model.selectedItem {
+            controller.model.perform(item) { _ in }
+        }
         after(0.4) {
             let frame = self.controller.panel.frame
             let primaryHeight = NSScreen.screens[0].frame.height

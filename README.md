@@ -36,7 +36,13 @@ Latch runs as a menu bar agent and has no Dock icon. The default shortcut is ⌘
 | ↩ | Open the selected app or pane, paste the selected emoji, or copy the answer |
 | ⌘1-⌘9 | Open that row |
 | ⎋ | Close and return focus to the previous app |
+| → | Actions for the selected result: Reveal in Finder, Copy Path, Quit, Large Type… (← or ⎋ to go back) |
+| ⌘↩ | Reveal the selected app or file in Finder |
+| ⌘L | Show the selected result in Large Type |
+| ⌘C | Copy the selected result's path, answer, emoji or URL |
 | `:` + text | Search emoji |
+| `g`, `ddg`, `gh`, `yt`, `wiki`, `maps` + terms | Web search. Edit or add searches in Settings; Google is offered when nothing else matches |
+| `sleep`, `lock`, `restart`, `shut down`, `log out`, `empty trash`, `eject`, `quit all`, `quit <app>`, `force quit <app>` | System commands. Restart, shut down, log out, empty trash, quit all and force quit need a second ↩ |
 | `1+4`, `200 + 10%`, `sqrt(2)` | Calculate |
 | `100 usd to aud`, `€20`, `50 gbp` | Convert currency (to your local currency if no target) |
 
@@ -50,6 +56,12 @@ Pasting emoji into other apps needs Accessibility access (System Settings > Priv
 - **Query memory** remembers which result you picked for each query and its prefixes (14-day half-life), so after picking Pritunl from `p` a couple of times, `p` opens it. This boost is capped at 150 points, with the same tier limits.
 - Usage, query memory, the index, aliases and icons are stored in `~/Library/Application Support/Latch`. Reset usage in Settings clears both.
 - Search and ranking never use the network. The only request Latch makes is for exchange rates, when you type a conversion and the cached rates are over 12 hours old: one GET of a public file from the [fawazahmed0 currency API](https://github.com/fawazahmed0/exchange-api) (public domain), with no data about you. Offline, it uses the cached rates.
+
+## Files
+
+Typing 3 or more letters also searches Spotlight's index of your home folder by name, so your Spotlight privacy exclusions apply. Up to 3 files are shown, below apps and commands: Spotlight answers in about 0.5-0.7 s on the development Mac (`mdfind` takes as long), so file rows arrive after the app rows and never move what Return opens. `~/Library` (except Google Drive and iCloud Drive), hidden folders, `node_modules`, `vendor`, Go module caches and the insides of bundles are left out.
+
+Lock Screen has no public API: with Accessibility access Latch sends the system's ⌃⌘Q shortcut, otherwise it sleeps the displays. Restart, shut down and log out are Apple events to loginwindow, so apps can still cancel them. Empty Trash asks Finder, which macOS asks you to allow the first time.
 
 ## Indexing
 

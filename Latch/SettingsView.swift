@@ -11,12 +11,14 @@ final class SettingsModel: ObservableObject {
     @Published var launchAtLogin: Bool
     @Published var launchAtLoginError: String?
     @Published var pasteAccess: Bool
+    @Published var webSearches: [WebSearch] = []
 
     var onShortcutChange: ((Shortcut) -> Bool)?
     var onRecordingChange: ((Bool) -> Void)?
     var onAliasesChange: (([Alias]) -> Void)?
     var onResetUsage: (() -> Void)?
     var onRequestPasteAccess: (() -> Void)?
+    var onWebSearchesChange: (([WebSearch]) -> Void)?
 
     init(shortcut: Shortcut, aliases: [Alias]) {
         self.shortcut = shortcut
@@ -102,6 +104,38 @@ struct SettingsView: View {
             }
             .onChange(of: model.aliases) { model.commitAliases() }
 
+            Section("Web Searches") {
+                ForEach($model.webSearches) { $search in
+                    HStack {
+                        TextField("Keyword", text: $search.keyword)
+                            .labelsHidden()
+                            .frame(width: 56)
+                        TextField("Name", text: $search.name)
+                            .labelsHidden()
+                            .frame(width: 96)
+                        TextField("URL", text: $search.url)
+                            .labelsHidden()
+                        Toggle("Fallback", isOn: $search.isFallback)
+                            .toggleStyle(.checkbox)
+                            .help("Offered when nothing else matches")
+                        Button {
+                            model.webSearches.removeAll { $0.id == search.id }
+                        } label: {
+                            Image(systemName: "minus.circle")
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Remove search")
+                    }
+                }
+                Button("Add Search") {
+                    model.webSearches.append(WebSearch(keyword: "", name: "", url: "https://example.com/?q={query}"))
+                }
+                Text("Type the keyword, a space and your search. {query} in the URL is replaced with it.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            .onChange(of: model.webSearches) { model.onWebSearchesChange?(model.webSearches) }
+
             Section("Emoji") {
                 if model.pasteAccess {
                     LabeledContent("Paste into apps", value: "Allowed")
@@ -125,7 +159,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460)
+        .frame(width: 600)
         .fixedSize(horizontal: false, vertical: true)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.refreshPasteAccess()

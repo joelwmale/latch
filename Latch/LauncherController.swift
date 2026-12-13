@@ -16,6 +16,7 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
     var reduceMotionOverride: Bool?
 
     private let launcher: AppLauncher
+    private let commands: CommandRunner
     private let paster: TextPaster
     private let usage: UsageStore
     private let icons: IconProvider
@@ -31,9 +32,10 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
 
     var isVisible: Bool { panel.isVisible }
 
-    init(model: LauncherModel, launcher: AppLauncher, paster: TextPaster, usage: UsageStore, icons: IconProvider) {
+    init(model: LauncherModel, launcher: AppLauncher, commands: CommandRunner, paster: TextPaster, usage: UsageStore, icons: IconProvider) {
         self.model = model
         self.launcher = launcher
+        self.commands = commands
         self.paster = paster
         self.usage = usage
         self.icons = icons
@@ -42,6 +44,9 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         applyTheme()
         panel.delegate = self
         panel.onCommandDigit = { [weak self] index in self?.activate(index: index) }
+        panel.onCommandReturn = { [weak self] in self?.revealSelection() }
+        panel.onCommandL = { [weak self] in self?.showLargeType() }
+        panel.onCommandC = { [weak self] in self?.copySelection() ?? false }
         panel.onCommandComma = { [weak self] in
             self?.hide(restoreFocus: false)
             self?.onOpenSettings?()
@@ -87,7 +92,7 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         field.cell?.isScrollable = true
         field.cell?.usesSingleLineMode = true
         field.delegate = self
-        field.setAccessibilityLabel("Search apps, or type : for emoji")
+        field.setAccessibilityLabel("Search")
         root.addSubview(field)
 
         for index in 0..<LauncherModel.maxItems {
@@ -155,7 +160,8 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
 
     private func render() {
         for (index, item) in model.items.enumerated() where index < rows.count {
-            rows[index].configure(item, index: index, selected: index == model.selectedIndex, theme: theme, icons: icons)
+            rows[index].configure(item, index: index, selected: index == model.selectedIndex,
+                                  armed: model.armedItemID == item.id, theme: theme, icons: icons)
         }
         layoutPanel()
     }
@@ -267,10 +273,22 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
             model.moveSelection(by: -1)
         case #selector(NSResponder.moveDown(_:)):
             model.moveSelection(by: 1)
+        case #selector(NSResponder.moveRight(_:)):
+            // → at the end of the query lists actions; anywhere else it moves the caret.
+            guard !model.isShowingActions, textView.selectedRange() == NSRange(location: (textView.string as NSString).length, length: 0),
+                  let item = model.selectedItem else { return model.isShowingActions }
+            if !model.showActions(ItemAction.actions(for: item, isRunning: isRunning(item))) { NSSound.beep() }
+        case #selector(NSResponder.moveLeft(_:)):
+            guard model.isShowingActions else { return false }
+            model.hideActions()
         case #selector(NSResponder.insertNewline(_:)):
             activate(index: model.selectedIndex)
         case #selector(NSResponder.cancelOperation(_:)):
-            hide(restoreFocus: true)
+            if model.isShowingActions {
+                model.hideActions()
+            } else {
+                hide(restoreFocus: true)
+            }
         case #selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertBacktab(_:)):
             break
         default:
@@ -293,15 +311,24 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
             return
         }
         let item = model.items[index]
-        model.recordChoice(item)
+        if case .action(let action) = item, let target = model.actionTarget {
+            perform(action, on: target)
+            return
+        }
+        model.perform(item) { item in
+            model.recordChoice(item)
+            open(item)
+        }
+    }
+
+    private func open(_ item: LauncherItem) {
         switch item {
         case .answer(let answer):
             guard let text = answer.copyText else {
                 NSSound.beep()
                 return
             }
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
+            copy(text)
             hide(restoreFocus: true)
         case .app(let result):
             let previous = previousApp
@@ -309,12 +336,132 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
             launcher.open(result.record) {
                 previous?.activate()
             }
+        case .file(let result):
+            let previous = previousApp
+            hide(restoreFocus: false)
+            NSWorkspace.shared.open(URL(fileURLWithPath: result.hit.path), configuration: NSWorkspace.OpenConfiguration()) { [usage] _, error in
+                DispatchQueue.main.async {
+                    guard error == nil else {
+                        NSSound.beep()
+                        previous?.activate()
+                        return
+                    }
+                    usage.record(.launcherLaunch, key: result.usageKey)
+                }
+            }
+        case .web(let result):
+            hide(restoreFocus: false)
+            NSWorkspace.shared.open(result.url)
+            usage.record(.launcherLaunch, key: result.usageKey)
+        case .command(let result):
+            hide(restoreFocus: true)
+            // Let focus settle first: Lock Screen posts the system shortcut.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [commands] in
+                commands.run(result.command)
+            }
         case .emoji(let result):
             let target = previousApp
             hide(restoreFocus: true)
             paster.paste(result.entry.emoji, into: target)
             usage.record(.emojiInsert, key: result.entry.usageKey)
+        case .action:
+            break
         }
+    }
+
+    private func perform(_ action: ItemAction, on target: LauncherItem) {
+        switch action.kind {
+        case .open:
+            model.hideActions()
+            model.recordChoice(target)
+            open(target)
+        case .reveal:
+            guard let path = path(of: target) else { return NSSound.beep() }
+            hide(restoreFocus: false)
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+        case .copyPath, .copy, .copyURL:
+            guard let text = copyText(for: target) else { return NSSound.beep() }
+            copy(text)
+            hide(restoreFocus: true)
+        case .paste:
+            model.hideActions()
+            open(target)
+        case .largeType:
+            showLargeType(for: target)
+        case .quit, .forceQuit:
+            guard let app = runningApp(for: target) else { return NSSound.beep() }
+            hide(restoreFocus: app != previousApp)
+            if action.kind == .quit { app.terminate() } else { app.forceTerminate() }
+        }
+    }
+
+    /// ⌘↩ reveals the selected app or file in Finder.
+    func revealSelection() {
+        guard let item = model.selectedItem, let path = path(of: item) else { return NSSound.beep() }
+        hide(restoreFocus: false)
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+    }
+
+    /// ⌘C with nothing selected in the field copies the selected result.
+    func copySelection() -> Bool {
+        if let editor = field.currentEditor(), editor.selectedRange.length > 0 { return false }
+        guard let item = model.selectedItem, let text = copyText(for: item) else { return false }
+        copy(text)
+        hide(restoreFocus: true)
+        return true
+    }
+
+    func showLargeType(for item: LauncherItem? = nil) {
+        guard let item = item ?? model.selectedItem, let text = largeTypeText(for: item) else { return NSSound.beep() }
+        let screen = panel.screen ?? ActiveScreen.current()
+        let previous = previousApp
+        hide(restoreFocus: false)
+        LargeTypeWindow.show(text, on: screen) {
+            previous?.activate()
+        }
+    }
+
+    private func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    private func path(of item: LauncherItem) -> String? {
+        switch item {
+        case .app(let result) where !result.record.isSettingsPane: result.record.path
+        case .file(let result): result.hit.path
+        default: nil
+        }
+    }
+
+    private func copyText(for item: LauncherItem) -> String? {
+        switch item {
+        case .answer(let answer): answer.copyText
+        case .emoji(let result): result.entry.emoji
+        case .web(let result): result.url.absoluteString
+        default: path(of: item)
+        }
+    }
+
+    private func largeTypeText(for item: LauncherItem) -> String? {
+        switch item {
+        case .answer(let answer): answer.copyText.map { _ in answer.title }
+        case .emoji(let result): result.entry.emoji
+        case .app(let result): result.record.displayName
+        case .file(let result): result.hit.name
+        case .web(let result): result.terms
+        case .command(let result): result.command.name
+        case .action: nil
+        }
+    }
+
+    private func runningApp(for item: LauncherItem) -> NSRunningApplication? {
+        guard case .app(let result) = item, let bundleID = result.record.bundleID else { return nil }
+        return NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first
+    }
+
+    private func isRunning(_ item: LauncherItem) -> Bool {
+        runningApp(for: item) != nil
     }
 }
 

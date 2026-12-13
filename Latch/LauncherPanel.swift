@@ -5,6 +5,10 @@ import AppKit
 final class LauncherPanel: NSPanel {
     var onCommandDigit: ((Int) -> Void)?
     var onCommandComma: (() -> Void)?
+    var onCommandReturn: (() -> Void)?
+    var onCommandL: (() -> Void)?
+    /// Returns false to let the field copy its own selected text.
+    var onCommandC: (() -> Bool)?
 
     init() {
         super.init(contentRect: NSRect(x: 0, y: 0, width: 680, height: 64),
@@ -33,9 +37,20 @@ final class LauncherPanel: NSPanel {
                 onCommandDigit?(digit - 1)
                 return true
             }
-            if chars == "," {
+            switch chars.lowercased() {
+            case ",":
                 onCommandComma?()
                 return true
+            case "\r":
+                onCommandReturn?()
+                return true
+            case "l":
+                onCommandL?()
+                return true
+            case "c":
+                if onCommandC?() == true { return true }
+            default:
+                break
             }
         }
         return super.performKeyEquivalent(with: event)
