@@ -6,6 +6,7 @@ enum Motion {
     static func easeOut(_ duration: Double) -> Animation { .timingCurve(0.23, 1, 0.32, 1, duration: duration) }
     static func easeInOut(_ duration: Double) -> Animation { .timingCurve(0.77, 0, 0.175, 1, duration: duration) }
     static let latch = Animation.spring(duration: 0.5, bounce: 0.25)
+    static let pop = Animation.spring(duration: 0.45, bounce: 0.2)
 }
 
 extension Color {
@@ -47,37 +48,101 @@ final class OnboardingModel: ObservableObject {
 struct OnboardingView: View {
     @ObservedObject var model: OnboardingModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The footer waits for the intro's mark to finish assembling.
+    @State private var footerShown = false
 
     var body: some View {
         ZStack {
             LinearGradient(colors: [Color(NSColor(hex: 0x211C33)), .auraBlack], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
 
-            Group {
-                switch model.page {
-                case .intro: IntroPage(onContinue: model.advance)
-                case .shortcut: ShortcutPage(model: model)
-                case .paste: PastePage(model: model)
-                case .ready: ReadyPage(model: model)
+            VStack(spacing: 0) {
+                ZStack {
+                    switch model.page {
+                    case .intro: IntroPage()
+                    case .shortcut: ShortcutPage(model: model)
+                    case .paste: PastePage(model: model)
+                    case .ready: ReadyPage(model: model)
+                    }
                 }
+                .id(model.page)
+                .transition(pageTransition)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                HStack {
+                    PageDots(current: model.page)
+                    Spacer()
+                    Button(action: model.advance) {
+                        Text(model.page == .ready ? "Start" : "Continue")
+                            .contentTransition(.opacity)
+                            .frame(minWidth: 96)
+                    }
+                    .buttonStyle(AuraButtonStyle())
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!footerShown)
+                }
+                .padding(.top, 24)
+                .opacity(footerShown ? 1 : 0)
             }
-            .id(model.page)
-            .transition(pageTransition)
             .padding(.horizontal, 48)
             .padding(.top, 36)
             .padding(.bottom, 32)
         }
-        .animation(reduceMotion ? .easeInOut(duration: 0.2) : Motion.easeOut(0.35), value: model.page)
+        .animation(reduceMotion ? .easeInOut(duration: 0.2) : Motion.easeOut(0.4), value: model.page)
         .frame(width: 560, height: 480)
         .ignoresSafeArea()
         .focusEffectDisabled()
         .preferredColorScheme(.dark)
+        .onAppear {
+            let intro = model.page == .intro && !reduceMotion
+            withAnimation(intro ? Motion.easeOut(0.45).delay(1.35) : Animation.easeOut(duration: 0.2)) { footerShown = true }
+        }
     }
 
+    /// In from the right as the blur clears; out to the left, quicker, so the next page leads.
     private var pageTransition: AnyTransition {
-        if reduceMotion { return .opacity }
-        return .asymmetric(insertion: .offset(x: 40).combined(with: .opacity),
-                           removal: .offset(x: -40).combined(with: .opacity))
+        if reduceMotion { return .opacity.animation(.easeInOut(duration: 0.2)) }
+        let insertion = AnyTransition.offset(x: 48)
+            .combined(with: .opacity)
+            .combined(with: .modifier(active: Blurred(radius: 8), identity: Blurred(radius: 0)))
+            .animation(Motion.easeOut(0.45))
+        let removal = AnyTransition.offset(x: -48)
+            .combined(with: .opacity)
+            .animation(Motion.easeOut(0.22))
+        return .asymmetric(insertion: insertion, removal: removal)
+    }
+}
+
+private struct Blurred: ViewModifier {
+    let radius: CGFloat
+    func body(content: Content) -> some View { content.blur(radius: radius) }
+}
+
+/// A page's parts arrive in order (title, then hero, then detail), about 60 ms apart.
+/// `pop` adds a small spring scale for the hero tiles.
+private struct Entrance: ViewModifier {
+    let order: Int
+    let pop: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shown = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(shown ? 1 : 0)
+            .offset(y: shown || reduceMotion ? 0 : 10)
+            .scaleEffect(shown || reduceMotion || !pop ? 1 : 0.9)
+            .onAppear {
+                let delay = 0.1 + Double(order) * 0.06
+                let animation: Animation = reduceMotion ? .easeOut(duration: 0.2)
+                    : pop ? Motion.pop.delay(delay) : Motion.easeOut(0.45).delay(delay)
+                withAnimation(animation) { shown = true }
+            }
+    }
+}
+
+private extension View {
+    func entrance(_ order: Int, pop: Bool = false) -> some View {
+        modifier(Entrance(order: order, pop: pop))
     }
 }
 
@@ -85,9 +150,6 @@ struct OnboardingView: View {
 
 private struct PageLayout<Content: View>: View {
     let title: String
-    let page: OnboardingModel.Page
-    let action: String
-    let onAction: () -> Void
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -95,24 +157,15 @@ private struct PageLayout<Content: View>: View {
             Text(title)
                 .font(.system(size: 26, weight: .semibold))
                 .foregroundStyle(Color.auraWhite)
+                .entrance(0)
             Spacer(minLength: 24)
             content
-            Spacer(minLength: 24)
-            HStack {
-                PageDots(current: page)
-                Spacer()
-                Button(action: onAction) {
-                    Text(action).frame(minWidth: 96)
-                }
-                .buttonStyle(AuraButtonStyle())
-                .keyboardShortcut(.defaultAction)
-            }
+            Spacer(minLength: 0)
         }
     }
 }
 
 private struct IntroPage: View {
-    let onContinue: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showText = false
 
@@ -135,14 +188,6 @@ private struct IntroPage: View {
             .opacity(showText ? 1 : 0)
             .offset(y: showText || reduceMotion ? 0 : 8)
             Spacer(minLength: 0)
-            HStack {
-                PageDots(current: .intro)
-                Spacer()
-                Button(action: onContinue) { Text("Continue").frame(minWidth: 96) }
-                    .buttonStyle(AuraButtonStyle())
-                    .keyboardShortcut(.defaultAction)
-            }
-            .opacity(showText ? 1 : 0)
         }
         .onAppear {
             withAnimation(reduceMotion ? .easeInOut(duration: 0.3) : Motion.easeOut(0.45).delay(1.35)) {
@@ -162,9 +207,9 @@ private struct ShortcutPage: View {
     }
 
     var body: some View {
-        PageLayout(title: "Your shortcut", page: .shortcut, action: "Continue", onAction: model.advance) {
+        PageLayout(title: "Your shortcut") {
             VStack(spacing: 22) {
-                KeyCaps(shortcut: settings.shortcut, lit: model.shortcutWorks)
+                KeyCaps(shortcut: settings.shortcut, lit: model.shortcutWorks, firstOrder: 1)
                 Group {
                     if model.shortcutWorks {
                         Label("Works", systemImage: "checkmark.circle.fill")
@@ -178,6 +223,7 @@ private struct ShortcutPage: View {
                 .font(.system(size: 14, weight: .medium))
                 .frame(height: 20)
                 .animation(Motion.easeOut(0.25), value: model.shortcutWorks)
+                .entrance(3)
 
                 HStack(spacing: 10) {
                     Text("Change")
@@ -188,6 +234,7 @@ private struct ShortcutPage: View {
                         .frame(width: 140, height: 24)
                 }
                 .font(.system(size: 13))
+                .entrance(4)
                 if let error = settings.shortcutError {
                     Text(error).font(.callout).foregroundStyle(Color(Aura.red))
                 }
@@ -207,14 +254,15 @@ private struct PastePage: View {
     }
 
     var body: some View {
-        PageLayout(title: "Paste emoji", page: .paste, action: "Continue", onAction: model.advance) {
+        PageLayout(title: "Paste emoji") {
             VStack(spacing: 22) {
                 HStack(spacing: 14) {
-                    ForEach(["😂", "❤️", "👍", "🔥"], id: \.self) { emoji in
+                    ForEach(Array(["😂", "❤️", "👍", "🔥"].enumerated()), id: \.offset) { index, emoji in
                         Text(emoji)
                             .font(.system(size: 40))
                             .frame(width: 64, height: 64)
                             .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+                            .entrance(1 + index, pop: true)
                     }
                 }
                 Text("Type : and a name, like :heart. To paste the emoji into the app you were using, Latch needs Accessibility access. Without it, emoji are copied for you to paste.")
@@ -222,15 +270,19 @@ private struct PastePage: View {
                     .foregroundStyle(Color.auraMuted)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-                if settings.pasteAccess {
-                    Label("Allowed", systemImage: "checkmark.circle.fill")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(Color.auraGreen)
-                        .transition(.scale(scale: 0.9).combined(with: .opacity))
-                } else {
-                    Button("Allow in Accessibility…") { settings.onRequestPasteAccess?() }
-                        .buttonStyle(AuraButtonStyle(prominent: false))
+                    .entrance(5)
+                Group {
+                    if settings.pasteAccess {
+                        Label("Allowed", systemImage: "checkmark.circle.fill")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(Color.auraGreen)
+                            .transition(.scale(scale: 0.9).combined(with: .opacity))
+                    } else {
+                        Button("Allow in Accessibility…") { settings.onRequestPasteAccess?() }
+                            .buttonStyle(AuraButtonStyle(prominent: false))
+                    }
                 }
+                .entrance(6)
             }
             .animation(Motion.easeOut(0.25), value: settings.pasteAccess)
         }
@@ -247,23 +299,27 @@ private struct ReadyPage: View {
         self.settings = model.settings
     }
 
+    private let tips = [("1+4", "Calculate, then ↩ to copy"), ("100 usd", "Convert currency"),
+                        ("wifi", "Open System Settings panes"), ("→", "Actions for a result"), ("⌘1-9", "Open a result directly")]
+
     var body: some View {
-        PageLayout(title: "Ready", page: .ready, action: "Start", onAction: model.advance) {
+        PageLayout(title: "Ready") {
             VStack(spacing: 18) {
                 VStack(alignment: .leading, spacing: 12) {
-                    Tip(keys: "1+4", text: "Calculate, then ↩ to copy")
-                    Tip(keys: "100 usd", text: "Convert currency")
-                    Tip(keys: "wifi", text: "Open System Settings panes")
-                    Tip(keys: "⌘1-9", text: "Open a result directly")
+                    ForEach(Array(tips.enumerated()), id: \.offset) { index, tip in
+                        Tip(keys: tip.0, text: tip.1).entrance(2 + index)
+                    }
                 }
                 .padding(18)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
+                .entrance(1)
 
                 Toggle("Launch at login", isOn: Binding(get: { settings.launchAtLogin }, set: settings.setLaunchAtLogin))
                     .toggleStyle(.switch)
                     .tint(Color.auraPurple)
                     .foregroundStyle(Color.auraWhite)
+                    .entrance(2 + tips.count)
                 if let error = settings.launchAtLoginError {
                     Text(error).font(.callout).foregroundStyle(Color(Aura.red))
                 }
@@ -310,10 +366,12 @@ private struct PageDots: View {
 private struct KeyCaps: View {
     let shortcut: Shortcut
     let lit: Bool
+    /// Entrance order of the first cap; the rest follow one step apart.
+    var firstOrder = 1
 
     var body: some View {
         HStack(spacing: 10) {
-            ForEach(Array(shortcut.displayParts.enumerated()), id: \.offset) { _, part in
+            ForEach(Array(shortcut.displayParts.enumerated()), id: \.offset) { index, part in
                 Text(part)
                     .font(.system(size: 30, weight: .medium, design: .rounded))
                     .foregroundStyle(Color.auraWhite)
@@ -329,6 +387,7 @@ private struct KeyCaps: View {
                             .strokeBorder(lit ? Color.auraGreen.opacity(0.8) : Color.white.opacity(0.12), lineWidth: 1.5)
                     )
                     .shadow(color: lit ? Color.auraGreen.opacity(0.35) : .clear, radius: 14)
+                    .entrance(firstOrder + index, pop: true)
             }
         }
         .animation(Motion.easeOut(0.3), value: lit)

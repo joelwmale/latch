@@ -69,6 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.onboarding?.page = OnboardingModel.Page(rawValue: page) ?? .intro
             return self?.onboardingWindow
         }
+        bench?.onAdvanceOnboarding = { [weak self] in self?.onboarding?.advance() }
         bench?.start()
         if bench == nil {
             enableLaunchAtLoginOnce()
