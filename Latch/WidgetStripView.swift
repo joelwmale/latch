@@ -8,8 +8,6 @@ final class WidgetStripView: NSView {
     static let lineHeight: CGFloat = 17
     static let gap: CGFloat = 8
 
-    /// A tile listing items takes a full-width row of its own, value on the left and items
-    /// on the right; the other tiles share one row beneath.
     private(set) var preferredHeight = baseHeight
 
     var onOpen: ((URL) -> Void)?
@@ -31,28 +29,22 @@ final class WidgetStripView: NSView {
             guard !tile.isHidden else { continue }
             tile.configure(configs[index], snapshot: snapshots[configs[index].id], theme: theme)
         }
-        preferredHeight = rows().reduce(0) { $0 + $1.height } + Self.gap * CGFloat(max(0, rows().count - 1))
         needsLayout = true
     }
 
     override func layout() {
         super.layout()
-        var top = bounds.height
-        for row in rows() {
-            let width = (bounds.width - Self.gap * CGFloat(row.tiles.count - 1)) / CGFloat(row.tiles.count)
-            for (index, tile) in row.tiles.enumerated() {
-                tile.frame = NSRect(x: (CGFloat(index) * (width + Self.gap)).rounded(), y: top - row.height,
-                                    width: width.rounded(), height: row.height)
-            }
-            top -= row.height + Self.gap
-        }
-    }
-
-    private func rows() -> [(tiles: [WidgetTileView], height: CGFloat)] {
         let visible = tiles.filter { !$0.isHidden }
-        let wide = visible.filter(\.hasLines).map { ([$0], $0.wideHeight) }
-        let rest = visible.filter { !$0.hasLines }
-        return wide + (rest.isEmpty ? [] : [(rest, Self.baseHeight)])
+        guard !visible.isEmpty else { return }
+        // A tile listing items gets twice the share, for its second column.
+        let weights = visible.map { $0.hasLines ? 2.0 : 1.0 }
+        let unit = (bounds.width - Self.gap * CGFloat(visible.count - 1)) / weights.reduce(0, +)
+        var x: CGFloat = 0
+        for (tile, weight) in zip(visible, weights) {
+            let width = (unit * weight).rounded()
+            tile.frame = NSRect(x: x, y: 0, width: min(width, bounds.width - x), height: bounds.height)
+            x += width + Self.gap
+        }
     }
 }
 
@@ -68,12 +60,8 @@ final class WidgetTileView: NSView {
     private let badgeLabel = NSTextField(labelWithString: "")
     private var lineViews: [LineView] = []
     var hasLines: Bool { lineViews.contains { !$0.isHidden } }
-    var wideHeight: CGFloat {
-        let count = CGFloat(lineViews.filter { !$0.isHidden }.count)
-        return max(WidgetStripView.baseHeight, count * WidgetStripView.lineHeight + 24)
-    }
     private let divider = CALayer()
-    private static let wideColumn: CGFloat = 150
+    private static let wideColumn: CGFloat = 104
 
 
     override init(frame: NSRect) {
@@ -134,8 +122,7 @@ final class WidgetTileView: NSView {
         badgeLabel.textColor = theme.secondaryText
         divider.backgroundColor = theme.primaryText.withAlphaComponent(0.07).cgColor
 
-        var lines = snapshot?.lines.map { ($0.title, $0.detail, $0.status) } ?? []
-        if let more = snapshot?.moreLines, more > 0, !lines.isEmpty { lines.append(("", "\(more) more", .none)) }
+        let lines = snapshot?.lines.map { ($0.title, $0.detail, $0.status) } ?? []
         while lineViews.count < lines.count {
             let view = LineView()
             addSubview(view)
