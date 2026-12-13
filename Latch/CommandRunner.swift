@@ -12,8 +12,12 @@ final class CommandRunner {
         self.usage = usage
     }
 
-    func run(_ command: SystemCommand) {
+    func recordUse(_ command: SystemCommand) {
         usage.record(.launcherLaunch, key: command.id)
+    }
+
+    func run(_ command: SystemCommand) {
+        recordUse(command)
         switch command.action {
         case .lock: lockScreen()
         case .sleep: pmset("sleepnow")
@@ -32,6 +36,8 @@ final class CommandRunner {
             runScript("tell application \"System Events\" to tell appearance preferences to set dark mode to not dark mode", "Toggle Dark Mode")
         case .hideOthers: hideApps(keepingFrontmost: true)
         case .hideAll: hideApps(keepingFrontmost: false)
+        case .latchSettings, .welcomeTour:
+            break // Opened by LauncherController, which owns the windows.
         case .toggleMute:
             runScript("set volume output muted not (output muted of (get volume settings))", "Toggle Mute")
         }

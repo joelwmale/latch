@@ -14,6 +14,7 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
     let model: LauncherModel
     let metrics = LatencyRecorder()
     var onOpenSettings: (() -> Void)?
+    var onOpenWelcomeTour: (() -> Void)?
     var widgets: WidgetCenter? {
         didSet {
             widgets?.onChange = { [weak self] in
@@ -438,6 +439,10 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
             hide(restoreFocus: false)
             NSWorkspace.shared.open(result.url)
             usage.record(.launcherLaunch, key: result.usageKey)
+        case .command(let result) where result.command.action == .latchSettings || result.command.action == .welcomeTour:
+            hide(restoreFocus: false)
+            commands.recordUse(result.command)
+            result.command.action == .latchSettings ? onOpenSettings?() : onOpenWelcomeTour?()
         case .command(let result):
             hide(restoreFocus: true)
             // Let focus settle first: Lock Screen posts the system shortcut.

@@ -19,6 +19,7 @@ public struct SystemCommand: Sendable, Hashable {
         case lock, sleep, sleepDisplays, screenSaver, restart, shutDown, logOut, emptyTrash, ejectAll
         case quitAll, quitApp, forceQuitApp
         case toggleDarkMode, hideOthers, hideAll, toggleMute
+        case latchSettings, welcomeTour
     }
 
     /// Also the key usage and query memory are recorded under.
@@ -61,6 +62,8 @@ public struct SystemCommand: Sendable, Hashable {
         SystemCommand(id: "command:darkmode", name: "Toggle Dark Mode", keywords: ["dark mode", "light mode", "appearance"], symbol: "circle.lefthalf.filled", action: .toggleDarkMode),
         SystemCommand(id: "command:hideothers", name: "Hide Other Apps", keywords: ["hide others"], symbol: "eye.slash", action: .hideOthers),
         SystemCommand(id: "command:hideall", name: "Hide All Apps", keywords: ["show desktop", "desktop"], symbol: "menubar.dock.rectangle", action: .hideAll),
+        SystemCommand(id: "command:latchsettings", name: "Latch Settings", keywords: ["preferences", "latch preferences"], symbol: "gearshape.fill", action: .latchSettings),
+        SystemCommand(id: "command:welcometour", name: "Latch Welcome Tour", keywords: ["onboarding"], symbol: "sparkles", action: .welcomeTour),
         SystemCommand(id: "command:mute", name: "Toggle Mute", keywords: ["mute", "unmute", "sound off"], symbol: "speaker.slash.fill", action: .toggleMute),
     ]
 }

@@ -47,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         controller = LauncherController(model: model, launcher: AppLauncher(usage: usage), commands: CommandRunner(usage: usage), paster: TextPaster(), usage: usage, icons: icons)
         controller.onOpenSettings = { [weak self] in self?.openSettings() }
+        controller.onOpenWelcomeTour = { [weak self] in self?.showOnboarding() }
         controller.widgets = widgets
         widgets.refreshIfStale()
         widgetTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
