@@ -15,7 +15,30 @@ enum Aura {
     static let red = NSColor(hex: 0xFF6767)
 }
 
+/// The highlight colour: selection, caret and command symbols.
+enum Accent: String, CaseIterable, Identifiable {
+    case purple, pink, blue, green, orange
+
+    static let defaultsKey = "accent"
+    static var current: Accent {
+        Accent(rawValue: UserDefaults.standard.string(forKey: defaultsKey) ?? "") ?? .purple
+    }
+
+    var id: String { rawValue }
+    var name: String { rawValue.capitalized }
+    var color: NSColor {
+        switch self {
+        case .purple: Aura.purple
+        case .pink: Aura.pink
+        case .blue: Aura.blue
+        case .green: Aura.green
+        case .orange: Aura.orange
+        }
+    }
+}
+
 struct Theme {
+    let accent: NSColor
     let surface: NSColor
     let useBlur: Bool
     let border: NSColor
@@ -35,28 +58,31 @@ struct Theme {
         // LATCH_INCREASE_CONTRAST previews the variant without changing system settings.
         let forced = ProcessInfo.processInfo.environment["LATCH_INCREASE_CONTRAST"] != nil
         return make(increaseContrast: forced || workspace.accessibilityDisplayShouldIncreaseContrast,
-                    reduceTransparency: workspace.accessibilityDisplayShouldReduceTransparency)
+                    reduceTransparency: workspace.accessibilityDisplayShouldReduceTransparency,
+                    accent: Accent.current.color)
     }
 
-    static func make(increaseContrast: Bool, reduceTransparency: Bool) -> Theme {
+    static func make(increaseContrast: Bool, reduceTransparency: Bool, accent: NSColor = Aura.purple) -> Theme {
         if increaseContrast {
             return Theme(
+                accent: accent,
                 surface: Aura.black,
                 useBlur: false,
-                border: Aura.purple,
+                border: accent,
                 fieldFill: Aura.purpleFading,
                 fieldBorder: Aura.whiteSoft,
                 primaryText: .white,
                 secondaryText: Aura.whiteSoft,
-                selectionFill: Aura.purple.withAlphaComponent(0.55),
+                selectionFill: accent.withAlphaComponent(0.55),
                 selectionBorder: Aura.white,
                 selectedSecondaryText: .white,
                 accessoryText: Aura.whiteSoft,
                 selectedAccessoryText: .white,
-                caret: Aura.purple
+                caret: accent
             )
         }
         return Theme(
+            accent: accent,
             surface: Aura.black.withAlphaComponent(reduceTransparency ? 1 : 0.82),
             useBlur: !reduceTransparency,
             border: Aura.white.withAlphaComponent(0.1),
@@ -64,12 +90,12 @@ struct Theme {
             fieldBorder: nil,
             primaryText: Aura.white,
             secondaryText: Aura.gray,
-            selectionFill: Aura.purple.withAlphaComponent(0.3),
+            selectionFill: accent.withAlphaComponent(0.3),
             selectionBorder: nil,
             selectedSecondaryText: Aura.white.withAlphaComponent(0.72),
             accessoryText: Aura.gray,
             selectedAccessoryText: Aura.white,
-            caret: Aura.purple
+            caret: accent
         )
     }
 }

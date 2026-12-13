@@ -15,6 +15,8 @@ final class ResultRowView: NSView {
     private let subtitleLabel = NSTextField(labelWithString: "")
     private let accessoryLabel = NSTextField(labelWithString: "")
     private let selection = CALayer()
+    /// Under the icon of a running app, as in the Dock.
+    private let runningDot = CALayer()
     private var representedPath: String?
     private var hasSubtitle = true
 
@@ -23,6 +25,7 @@ final class ResultRowView: NSView {
         wantsLayer = true
         layer?.addSublayer(selection)
         selection.cornerRadius = 8
+        runningDot.cornerRadius = 2
 
         iconView.imageScaling = .scaleProportionallyUpOrDown
         glyphLabel.font = .systemFont(ofSize: 28)
@@ -36,6 +39,7 @@ final class ResultRowView: NSView {
         for view in [iconView, glyphLabel, titleLabel, subtitleLabel, accessoryLabel] {
             addSubview(view)
         }
+        layer?.addSublayer(runningDot)
         setAccessibilityRole(.row)
     }
 
@@ -46,11 +50,12 @@ final class ResultRowView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         selection.frame = bounds
-        CATransaction.commit()
-
         let iconSize = IconProvider.pointSize
         let iconX: CGFloat = 10
         let iconFrame = NSRect(x: iconX, y: (bounds.height - iconSize) / 2, width: iconSize, height: iconSize)
+        runningDot.frame = NSRect(x: iconFrame.midX - 2, y: iconFrame.minY - 6, width: 4, height: 4)
+        CATransaction.commit()
+
         iconView.frame = iconFrame
         glyphLabel.frame = iconFrame.insetBy(dx: -4, dy: -2)
 
@@ -72,7 +77,13 @@ final class ResultRowView: NSView {
         }
     }
 
-    func configure(_ item: LauncherItem, index: Int, selected: Bool, armed: Bool, theme: Theme, icons: IconProvider) {
+    func configure(_ item: LauncherItem, index: Int, selected: Bool, armed: Bool, running: Bool = false,
+                   theme: Theme, icons: IconProvider) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        runningDot.isHidden = !running
+        runningDot.backgroundColor = Aura.white.withAlphaComponent(selected ? 0.8 : 0.5).cgColor
+        CATransaction.commit()
         titleLabel.font = Self.titleFont
         titleLabel.lineBreakMode = .byTruncatingTail
         titleLabel.textColor = theme.primaryText
@@ -110,7 +121,7 @@ final class ResultRowView: NSView {
             if let path = command.target?.path {
                 showPathIcon(path, icons: icons)
             } else {
-                showSymbol(command.symbol, tint: armed ? Aura.orange : Aura.purple)
+                showSymbol(command.symbol, tint: armed ? Aura.orange : theme.accent)
             }
         case .web(let result):
             titleLabel.stringValue = result.title
@@ -121,7 +132,7 @@ final class ResultRowView: NSView {
             if armed {
                 subtitle = "Press ↩ again to confirm"
             }
-            showSymbol(action.symbol, tint: armed ? Aura.orange : Aura.purple, size: 22)
+            showSymbol(action.symbol, tint: armed ? Aura.orange : theme.accent, size: 22)
         case .answer(let answer):
             titleLabel.font = Self.answerFont
             // Cut long expressions from the left so the answer always shows.
@@ -131,6 +142,8 @@ final class ResultRowView: NSView {
             case .math: "equal.circle.fill"
             case .currency: "dollarsign.arrow.trianglehead.counterclockwise.rotate.90"
             case .ratesUnavailable: "wifi.exclamationmark"
+            case .units: "ruler"
+            case .time: "clock"
             }
             showSymbol(symbol, tint: answer.kind == .ratesUnavailable ? Aura.orange : Aura.green)
             let muted = selected ? theme.selectedSecondaryText : theme.secondaryText

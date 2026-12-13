@@ -1,9 +1,9 @@
 import Foundation
 
-/// A computed answer shown above search results: arithmetic or a currency conversion.
+/// A computed answer shown above search results: arithmetic, a unit, time zone or currency conversion.
 public struct QuickAnswer: Equatable, Sendable {
     public enum Kind: Equatable, Sendable {
-        case math, currency
+        case math, currency, units, time
         /// Recognised as a conversion, but no rates have been downloaded yet.
         case ratesUnavailable
     }
@@ -20,17 +20,44 @@ public struct QuickAnswer: Equatable, Sendable {
 public final class QuickAnswers {
     private let rates: RatesStore?
     private let local: () -> String
+    private let now: () -> Date
+    private let localZone: () -> TimeZone
 
-    public init(rates: RatesStore?, localCurrency: @escaping () -> String = { CurrencyParser.localCurrency }) {
+    public init(rates: RatesStore?, localCurrency: @escaping () -> String = { CurrencyParser.localCurrency },
+                now: @escaping () -> Date = Date.init, localZone: @escaping () -> TimeZone = { .current }) {
         self.rates = rates
         self.local = localCurrency
+        self.now = now
+        self.localZone = localZone
     }
 
     public func answer(for query: String) -> QuickAnswer? {
         if let value = Calculator.evaluate(query) {
             return QuickAnswer(kind: .math, expression: query.trimmingCharacters(in: .whitespaces), title: Calculator.display(value), detail: nil, copyText: Calculator.plain(value))
         }
+        if let time = TimeZoneConversion.answer(query, now: now(), local: localZone()) {
+            return QuickAnswer(kind: .time, expression: time.expression, title: time.title, detail: time.detail, copyText: time.time)
+        }
+        if let converted = UnitConversion.convert(query) {
+            let value = Self.formatMeasure(converted.value)
+            return QuickAnswer(kind: .units, expression: "\(Self.formatMeasure(converted.amount)) \(converted.from)",
+                               title: "\(value) \(converted.to)", detail: nil,
+                               copyText: value.replacingOccurrences(of: Self.groupingSeparator, with: ""))
+        }
         return currency(query)
+    }
+
+    /// At most two decimals from 1 up, four significant digits below, nothing trailing.
+    static func formatMeasure(_ value: Double) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        if abs(value) >= 1 || value == 0 {
+            formatter.maximumFractionDigits = abs(value) >= 100 ? 1 : 2
+        } else {
+            formatter.usesSignificantDigits = true
+            formatter.maximumSignificantDigits = 4
+        }
+        return formatter.string(from: NSNumber(value: value)) ?? String(value)
     }
 
     private func currency(_ query: String) -> QuickAnswer? {

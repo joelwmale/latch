@@ -1,5 +1,6 @@
 import AppKit
 import LatchCore
+import Quartz
 
 final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     static let compactKey = "compactPanel"
@@ -48,6 +49,8 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         panel.onCommandReturn = { [weak self] in self?.revealSelection() }
         panel.onCommandL = { [weak self] in self?.showLargeType() }
         panel.onCommandW = { [weak self] in self?.hide(restoreFocus: true) }
+        panel.onCommandY = { [weak self] in self?.toggleQuickLook() }
+        panel.previewSource = self
         panel.onCommandC = { [weak self] in self?.copySelection() ?? false }
         panel.onCommandComma = { [weak self] in
             self?.hide(restoreFocus: false)
@@ -175,11 +178,48 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
     }
 
     private func render() {
+        let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
         for (index, item) in model.items.enumerated() where index < rows.count {
+            var isRunning = false
+            if case .app(let result) = item, !result.record.isSettingsPane, let bundleID = result.record.bundleID {
+                isRunning = running.contains(bundleID)
+            }
             rows[index].configure(item, index: index, selected: index == model.selectedIndex,
-                                  armed: model.armedItemID == item.id, theme: theme, icons: icons)
+                                  armed: model.armedItemID == item.id, running: isRunning, theme: theme, icons: icons)
         }
         layoutPanel()
+        if isPreviewing { QLPreviewPanel.shared().reloadData() }
+    }
+
+    // MARK: - Quick Look
+
+    private var isPreviewing: Bool {
+        QLPreviewPanel.sharedPreviewPanelExists() && QLPreviewPanel.shared().isVisible
+    }
+
+    fileprivate var previewURL: URL? {
+        switch model.selectedItem {
+        case .app(let result) where !result.record.isSettingsPane: URL(fileURLWithPath: result.record.path)
+        case .file(let result): URL(fileURLWithPath: result.hit.path)
+        default: nil
+        }
+    }
+
+    /// ⌘Y, as in Finder. Ordered front without becoming key, so typing and arrows stay with
+    /// the panel and the preview follows the selection.
+    func toggleQuickLook() {
+        if isPreviewing {
+            QLPreviewPanel.shared().orderOut(nil)
+            return
+        }
+        guard previewURL != nil, let preview = QLPreviewPanel.shared() else {
+            NSSound.beep()
+            return
+        }
+        preview.dataSource = self
+        preview.level = NSWindow.Level(rawValue: panel.level.rawValue + 1)
+        preview.reloadData()
+        preview.orderFront(nil)
     }
 
     private func modelDidUpdate(_ reason: LauncherModel.UpdateReason) {
@@ -215,7 +255,7 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         field.stringValue = ""
         model.setQuery("")
         let screen = ActiveScreen.current()
-        render()
+        applyTheme()
         let visible = screen.visibleFrame
         let top = visible.maxY - visible.height * 0.2
         panel.setFrame(NSRect(x: visible.midX - Self.width / 2, y: top - panelHeight, width: Self.width, height: panelHeight), display: false)
@@ -264,6 +304,7 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
 
     func hide(restoreFocus: Bool) {
         guard panel.isVisible else { return }
+        if isPreviewing { QLPreviewPanel.shared().orderOut(nil) }
         panel.orderOut(nil)
         panel.contentView?.layer?.removeAllAnimations()
         guard restoreFocus, let previous = previousApp, !previous.isTerminated else { return }
@@ -302,7 +343,9 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         case #selector(NSResponder.insertNewline(_:)):
             activate(index: model.selectedIndex)
         case #selector(NSResponder.cancelOperation(_:)):
-            if model.isShowingActions {
+            if isPreviewing {
+                QLPreviewPanel.shared().orderOut(nil)
+            } else if model.isShowingActions {
                 model.hideActions()
             } else {
                 hide(restoreFocus: true)
@@ -546,5 +589,13 @@ final class LatencyRecorder {
         } else {
             try? Data(line.utf8).write(to: logURL)
         }
+    }
+}
+
+extension LauncherController: QLPreviewPanelDataSource {
+    func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int { previewURL == nil ? 0 : 1 }
+
+    func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> (any QLPreviewItem)! {
+        previewURL as NSURL?
     }
 }

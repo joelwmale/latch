@@ -18,6 +18,7 @@ public struct SystemCommand: Sendable, Hashable {
     public enum Action: String, Sendable {
         case lock, sleep, sleepDisplays, screenSaver, restart, shutDown, logOut, emptyTrash, ejectAll
         case quitAll, quitApp, forceQuitApp
+        case toggleDarkMode, hideOthers, hideAll, toggleMute
     }
 
     /// Also the key usage and query memory are recorded under.
@@ -57,6 +58,10 @@ public struct SystemCommand: Sendable, Hashable {
         SystemCommand(id: "command:emptytrash", name: "Empty Trash", symbol: "trash", action: .emptyTrash),
         SystemCommand(id: "command:ejectall", name: "Eject All Disks", keywords: ["eject"], symbol: "eject.fill", action: .ejectAll),
         SystemCommand(id: "command:quitall", name: "Quit All Apps", symbol: "xmark.circle", action: .quitAll),
+        SystemCommand(id: "command:darkmode", name: "Toggle Dark Mode", keywords: ["dark mode", "light mode", "appearance"], symbol: "circle.lefthalf.filled", action: .toggleDarkMode),
+        SystemCommand(id: "command:hideothers", name: "Hide Other Apps", keywords: ["hide others"], symbol: "eye.slash", action: .hideOthers),
+        SystemCommand(id: "command:hideall", name: "Hide All Apps", keywords: ["show desktop", "desktop"], symbol: "menubar.dock.rectangle", action: .hideAll),
+        SystemCommand(id: "command:mute", name: "Toggle Mute", keywords: ["mute", "unmute", "sound off"], symbol: "speaker.slash.fill", action: .toggleMute),
     ]
 }
 

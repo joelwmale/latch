@@ -40,7 +40,7 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: Latch
         INFOPLIST_KEY_NSHumanReadableCopyright: ""
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
-        INFOPLIST_KEY_NSAppleEventsUsageDescription: "Latch asks Finder to empty the Trash and asks macOS to restart, shut down or log out when you choose those commands."
+        INFOPLIST_KEY_NSAppleEventsUsageDescription: "Latch asks Finder to empty the Trash, System Events to switch dark mode, and macOS to restart, shut down or log out when you choose those commands."
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/../Frameworks"

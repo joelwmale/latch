@@ -28,6 +28,12 @@ final class CommandRunner {
         case .quitAll: quitAll()
         case .quitApp: target(command)?.terminate()
         case .forceQuitApp: target(command)?.forceTerminate()
+        case .toggleDarkMode:
+            runScript("tell application \"System Events\" to tell appearance preferences to set dark mode to not dark mode", "Toggle Dark Mode")
+        case .hideOthers: hideApps(keepingFrontmost: true)
+        case .hideAll: hideApps(keepingFrontmost: false)
+        case .toggleMute:
+            runScript("set volume output muted not (output muted of (get volume settings))", "Toggle Mute")
         }
     }
 
@@ -86,16 +92,28 @@ final class CommandRunner {
     }
 
     private func emptyTrash() {
-        let script = NSAppleScript(source: """
+        runScript("""
         ignoring application responses
             tell application "Finder" to empty trash
         end ignoring
-        """)
+        """, "Empty Trash")
+    }
+
+    private func runScript(_ source: String, _ what: String) {
         var error: NSDictionary?
-        script?.executeAndReturnError(&error)
+        NSAppleScript(source: source)?.executeAndReturnError(&error)
         if let error {
-            log.error("Empty Trash failed: \(error, privacy: .public)")
+            log.error("\(what, privacy: .public) failed: \(error, privacy: .public)")
             NSSound.beep()
+        }
+    }
+
+    /// Runs once focus is back with the app the panel was opened over, which "Hide Other Apps" keeps.
+    private func hideApps(keepingFrontmost: Bool) {
+        let keep = keepingFrontmost ? NSWorkspace.shared.frontmostApplication?.processIdentifier : nil
+        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
+            guard app.processIdentifier != keep, app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { continue }
+            app.hide()
         }
     }
 

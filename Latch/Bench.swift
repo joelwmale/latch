@@ -1,4 +1,5 @@
 import AppKit
+import Quartz
 import LatchCore
 
 /// Scripted runs of the real panel for latency and acceptance checks. Started with
@@ -256,6 +257,10 @@ final class Bench {
         }
         if state == "armed", let item = controller.model.selectedItem {
             controller.model.perform(item) { _ in }
+        }
+        if state == "quicklook" {
+            controller.toggleQuickLook()
+            after(0.6) { self.emit("preview window \(QLPreviewPanel.shared().windowNumber)") }
         }
         after(0.4) {
             let frame = self.controller.panel.frame

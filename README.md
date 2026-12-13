@@ -1,6 +1,6 @@
 # Latch
 
-A keyboard launcher for macOS. It ranks apps by text relevance plus a bounded boost from the apps you actually use and what you picked for each query. It also opens System Settings panes, pastes emoji (`:heart`), calculates (`1+4`) and converts currency (`100 usd to aud`).
+A keyboard launcher for macOS. It ranks apps by text relevance plus a bounded boost from the apps you actually use and what you picked for each query. It also opens System Settings panes, pastes emoji (`:heart`), calculates (`1+4`) and converts currency (`100 usd to aud`), units (`5 km to mi`) and time zones (`3pm sydney in london`).
 
 ## Build and run
 
@@ -41,12 +41,15 @@ Latch runs as a menu bar agent; it shows a Dock icon only while the welcome tour
 | → | Actions for the selected result: Reveal in Finder, Copy Path, Quit, Large Type… (← or ⎋ to go back) |
 | ⌘↩ | Reveal the selected app or file in Finder |
 | ⌘L | Show the selected result in Large Type |
+| ⌘Y | Quick Look the selected app or file (⎋ or ⌘Y closes it) |
 | ⌘C | Copy the selected result's path, answer, emoji or URL |
 | `:` + text | Search emoji |
 | `g`, `ddg`, `gh`, `yt`, `wiki`, `maps` + terms | Web search. Edit or add searches in Settings; Google is offered when nothing else matches |
-| `sleep`, `lock`, `restart`, `shut down`, `log out`, `empty trash`, `eject`, `quit all`, `quit <app>`, `force quit <app>` | System commands. Restart, shut down, log out, empty trash, quit all and force quit need a second ↩ |
+| `sleep`, `lock`, `restart`, `shut down`, `log out`, `empty trash`, `eject`, `quit all`, `quit <app>`, `force quit <app>`, `dark mode`, `hide others`, `show desktop`, `mute` | System commands. Restart, shut down, log out, empty trash, quit all and force quit need a second ↩ |
 | `1+4`, `200 + 10%`, `sqrt(2)` | Calculate |
 | `100 usd to aud`, `€20`, `50 gbp` | Convert currency (to your local currency if no target) |
+| `5 km to mi`, `70f`, `1.5 gb in mb`, `6 ft in m` | Convert units. A unit alone converts to its usual counterpart (km and mi, kg and lb, °C and °F) |
+| `time in london`, `3pm london`, `3pm sydney in nyc`, `5pm to tokyo` | Time zones. `3pm london` is London's 3pm in your time; `5pm to tokyo` is your 5pm in Tokyo |
 
 Pasting emoji into other apps needs Accessibility access (System Settings > Privacy & Security > Accessibility). Without it the emoji is copied to the clipboard. A debug build is re-signed on every build, so macOS may ask again after rebuilding.
 
@@ -63,7 +66,9 @@ Pasting emoji into other apps needs Accessibility access (System Settings > Priv
 
 Typing 3 or more letters also searches Spotlight's index of your home folder by name, so your Spotlight privacy exclusions apply. Up to 3 files are shown, below apps and commands: Spotlight answers in about 0.5-0.7 s on the development Mac (`mdfind` takes as long), so file rows arrive after the app rows and never move what Return opens. `~/Library` (except Google Drive and iCloud Drive), hidden folders, `node_modules`, `vendor`, Go module caches and the insides of bundles are left out.
 
-Lock Screen has no public API: with Accessibility access Latch sends the system's ⌃⌘Q shortcut, otherwise it sleeps the displays. Restart, shut down and log out are Apple events to loginwindow, so apps can still cancel them. Empty Trash asks Finder, which macOS asks you to allow the first time.
+Lock Screen has no public API: with Accessibility access Latch sends the system's ⌃⌘Q shortcut, otherwise it sleeps the displays. Restart, shut down and log out are Apple events to loginwindow, so apps can still cancel them. Empty Trash asks Finder and Toggle Dark Mode asks System Events; macOS asks you to allow each the first time.
+
+Settings also has the shortcut, a compact panel width and an accent colour. Running apps show a dot under their icon.
 
 ## Indexing
 

@@ -13,6 +13,9 @@ final class SettingsModel: ObservableObject {
     @Published var pasteAccess: Bool
     @Published var webSearches: [WebSearch] = []
     @Published var blockedBySpotlight = false
+    @Published var accent = Accent.current {
+        didSet { UserDefaults.standard.set(accent.rawValue, forKey: Accent.defaultsKey) }
+    }
     @Published var compact = UserDefaults.standard.bool(forKey: LauncherController.compactKey) {
         didSet { UserDefaults.standard.set(compact, forKey: LauncherController.compactKey) }
     }
@@ -93,6 +96,22 @@ struct SettingsView: View {
                     Text("Compact").tag(true)
                 }
                 .pickerStyle(.segmented)
+                LabeledContent("Accent") {
+                    HStack(spacing: 10) {
+                        ForEach(Accent.allCases) { accent in
+                            Button { model.accent = accent } label: {
+                                Circle()
+                                    .fill(Color(accent.color))
+                                    .frame(width: 16, height: 16)
+                                    .padding(3)
+                                    .overlay(Circle().strokeBorder(Color.auraWhite.opacity(model.accent == accent ? 0.9 : 0), lineWidth: 1.5))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(accent.name)
+                            .accessibilityAddTraits(model.accent == accent ? .isSelected : [])
+                        }
+                    }
+                }
                 Toggle("Launch at login", isOn: Binding(get: { model.launchAtLogin }, set: model.setLaunchAtLogin))
                 if let error = model.launchAtLoginError {
                     Text(error).foregroundStyle(.red).font(.callout)
@@ -183,7 +202,7 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
         .background(Color.auraBlack)
-        .tint(Color.auraPurple)
+        .tint(Color(model.accent.color))
         .preferredColorScheme(.dark)
         .frame(width: 600)
         .fixedSize(horizontal: false, vertical: true)
