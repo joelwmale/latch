@@ -161,6 +161,13 @@ final class WidgetTileView: NSView {
         valueLabel.frame = NSRect(x: inset, y: top - 52, width: width - symbolSize - 4, height: 26)
         symbolView.frame = NSRect(x: bounds.width - inset - symbolSize, y: top - 51, width: symbolSize, height: symbolSize)
         detailLabel.frame = NSRect(x: inset, y: top - 67, width: width, height: 14)
+        // Too narrow to read a detail, so the value gets the space instead.
+        let narrow = bounds.width < 170
+        detailLabel.isHidden = narrow || hasLines
+        if narrow {
+            valueLabel.frame.origin.y = top - 60
+            symbolView.frame.origin.y = top - 59
+        }
         for (index, view) in lineViews.enumerated() where !view.isHidden {
             view.frame = NSRect(x: inset, y: top - 67 - CGFloat(index) * WidgetStripView.lineHeight, width: width, height: 14)
         }
