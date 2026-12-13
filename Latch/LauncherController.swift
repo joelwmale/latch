@@ -133,6 +133,20 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
     }
 
     /// Sizes the panel to the results, keeping its top edge where it is.
+    /// Activating Latch raises every window it has open, such as Settings left behind another
+    /// app. Only the panel should come forward, so those go back, now and once activation lands.
+    private func keepBehind(_ windows: [NSWindow]) {
+        guard !windows.isEmpty else { return }
+        let sendBack = { windows.forEach { $0.orderBack(nil) } }
+        sendBack()
+        var observer: NSObjectProtocol?
+        observer = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
+                                                          object: nil, queue: .main) { _ in
+            sendBack()
+            if let observer { NotificationCenter.default.removeObserver(observer) }
+        }
+    }
+
     private func layoutPanel() {
         var frame = panel.frame
         let height = panelHeight
@@ -212,8 +226,10 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         // Alfred-style: Latch becomes the active app while the panel is open, so nothing
         // behind it can take the keyboard, and hands activation back on dismiss.
         if activate {
+            let leftBehind = NSApp.isActive ? [] : NSApp.windows.filter { $0 !== panel && $0.isVisible && $0.canBecomeMain }
             NSApp.activate()
             panel.makeKeyAndOrderFront(nil)
+            keepBehind(leftBehind)
         } else {
             panel.orderFrontRegardless()
         }
