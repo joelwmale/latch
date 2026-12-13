@@ -87,16 +87,16 @@ public enum AppMetadataReader {
         add(info["CFBundleName"] as? String)
         add(fileName)
 
-        // Prefer the localized name, but not a truncated CFBundleName (limited to 15 chars)
-        // when the file name is a longer form of it.
-        var display = names.first ?? fileName
-        if let first = localized.first, first["CFBundleDisplayName"] == nil,
-           fileName.count > display.count, fileName.lowercased().hasPrefix(display.lowercased()) {
-            display = fileName
-        } else if localized.first?["CFBundleDisplayName"] == nil, info["CFBundleDisplayName"] == nil,
-                  localized.first?["CFBundleName"] == nil {
-            display = fileName
+        // Finder's rule: show the file name, unless the bundle has a localized name and the
+        // file still carries the unlocalized one (so a user rename wins).
+        var display = fileName
+        let baseName = (info["CFBundleDisplayName"] as? String) ?? (info["CFBundleName"] as? String)
+        if let preferred = localized.first, let localizedName = preferred["CFBundleDisplayName"] ?? preferred["CFBundleName"],
+           let baseName, baseName.caseInsensitiveCompare(fileName) == .orderedSame, !localizedName.isEmpty {
+            display = localizedName
         }
+        names.removeAll { $0.caseInsensitiveCompare(display) == .orderedSame }
+        names.insert(display, at: 0)
 
         return AppRecord(
             path: path,

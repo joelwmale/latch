@@ -22,7 +22,11 @@ public struct AppRecord: Codable, Hashable, Sendable, Identifiable {
     public var id: String { path }
 
     /// Stable identity for usage and aliases: survives moves, renames and updates.
-    public var key: String { bundleID.map { "bundle:\($0.lowercased())" } ?? "path:\(path)" }
+    public var key: String { Self.usageKey(bundleID: bundleID, path: path) }
+
+    public static func usageKey(bundleID: String?, path: String) -> String {
+        bundleID.map { "bundle:\($0.lowercased())" } ?? "path:\(path)"
+    }
 
     public var url: URL { URL(fileURLWithPath: path) }
 
