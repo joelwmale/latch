@@ -1,0 +1,37 @@
+import Foundation
+
+/// Cheap change detector for a bundle: if none of these move, the metadata is not re-read.
+public struct BundleFingerprint: Codable, Hashable, Sendable {
+    public var bundleModified: Double
+    public var infoPlistModified: Double
+    public var infoPlistSize: Int
+    public var inode: UInt64
+}
+
+public struct AppRecord: Codable, Hashable, Sendable, Identifiable {
+    /// Where the bundle lives, as found under a watched root (a symlink is kept as the link).
+    public var path: String
+    public var bundleID: String?
+    /// Name shown in results, localized for the user's preferred languages and region.
+    public var displayName: String
+    /// Every name the app answers to: localized and base bundle names, the file name.
+    public var names: [String]
+    public var version: String?
+    public var fingerprint: BundleFingerprint
+
+    public var id: String { path }
+
+    /// Stable identity for usage and aliases: survives moves, renames and updates.
+    public var key: String { bundleID.map { "bundle:\($0.lowercased())" } ?? "path:\(path)" }
+
+    public var url: URL { URL(fileURLWithPath: path) }
+
+    public init(path: String, bundleID: String?, displayName: String, names: [String], version: String?, fingerprint: BundleFingerprint) {
+        self.path = path
+        self.bundleID = bundleID
+        self.displayName = displayName
+        self.names = names
+        self.version = version
+        self.fingerprint = fingerprint
+    }
+}

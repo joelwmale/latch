@@ -1,0 +1,67 @@
+name: Latch
+options:
+  bundleIdPrefix: com.joelmale
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    DEVELOPMENT_TEAM: ""
+    ENABLE_HARDENED_RUNTIME: NO
+    DEAD_CODE_STRIPPING: YES
+targets:
+  LatchCore:
+    type: framework
+    platform: macOS
+    sources: [LatchCore]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.joelmale.LatchCore
+        GENERATE_INFOPLIST_FILE: YES
+        SKIP_INSTALL: YES
+  Latch:
+    type: application
+    platform: macOS
+    sources:
+      - path: Latch
+    dependencies:
+      - target: LatchCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.joelmale.Latch
+        PRODUCT_NAME: Latch
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_LSUIElement: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Latch
+        INFOPLIST_KEY_NSHumanReadableCopyright: ""
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/../Frameworks"
+  LatchCoreTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [LatchCoreTests]
+    dependencies:
+      - target: LatchCore
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.joelmale.LatchCoreTests
+        LATCH_EMOJI_JSON: "$(SRCROOT)/Latch/Resources/emoji.json"
+schemes:
+  Latch:
+    build:
+      targets:
+        Latch: all
+        LatchCoreTests: [test]
+    test:
+      targets: [LatchCoreTests]
+      environmentVariables:
+        LATCH_EMOJI_JSON: "$(SRCROOT)/Latch/Resources/emoji.json"
+    run:
+      config: Debug
