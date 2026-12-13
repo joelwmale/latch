@@ -2,7 +2,8 @@ import AppKit
 import LatchCore
 
 final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
-    static let width: CGFloat = 680
+    static let compactKey = "compactPanel"
+    static var width: CGFloat { UserDefaults.standard.bool(forKey: compactKey) ? 560 : 680 }
     static let inset: CGFloat = 10
     static let fieldBoxHeight: CGFloat = 56
     static let fieldGap: CGFloat = 8

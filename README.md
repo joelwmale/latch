@@ -27,13 +27,13 @@ xcodebuild -project Latch.xcodeproj -scheme Latch -configuration Release ENABLE_
 
 The first launch shows a short welcome tour. It is in the menu bar menu afterwards.
 
-Latch runs as a menu bar agent and has no Dock icon. The default shortcut is ⌘E. A second app that registers the same shortcut steals focus from the panel, so change one of them. Settings are under the menu bar icon or ⌘, while the panel is open.
+Latch runs as a menu bar agent; it shows a Dock icon only while the welcome tour or Settings is open. The default shortcut is ⌘Space, which Spotlight also uses: turn off "Show Spotlight search" in System Settings > Keyboard > Keyboard Shortcuts > Spotlight, or pick another shortcut. Settings and the tour both warn while the two clash. Settings are under the menu bar icon or ⌘, while the panel is open, and include a compact panel width.
 
 ## Use
 
 | Key | Action |
 |---|---|
-| ⌘E | Open or close the panel |
+| ⌘Space (default) | Open or close the panel |
 | ↑ ↓ | Move the selection |
 | ↩ | Open the selected app or pane, paste the selected emoji, or copy the answer |
 | ⌘1-⌘9 | Open that row |

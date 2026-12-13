@@ -12,6 +12,10 @@ final class SettingsModel: ObservableObject {
     @Published var launchAtLoginError: String?
     @Published var pasteAccess: Bool
     @Published var webSearches: [WebSearch] = []
+    @Published var blockedBySpotlight = false
+    @Published var compact = UserDefaults.standard.bool(forKey: LauncherController.compactKey) {
+        didSet { UserDefaults.standard.set(compact, forKey: LauncherController.compactKey) }
+    }
 
     var onShortcutChange: ((Shortcut) -> Bool)?
     var onRecordingChange: ((Bool) -> Void)?
@@ -25,12 +29,22 @@ final class SettingsModel: ObservableObject {
         self.aliases = aliases
         launchAtLogin = SMAppService.mainApp.status == .enabled
         pasteAccess = AXIsProcessTrusted()
+        blockedBySpotlight = shortcut.isBlockedBySpotlight
+    }
+
+    func refreshSpotlightConflict() {
+        blockedBySpotlight = shortcut.isBlockedBySpotlight
+    }
+
+    func openKeyboardShortcuts() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension")!)
     }
 
     func setShortcut(_ new: Shortcut) {
         if onShortcutChange?(new) == true {
             shortcut = new
             shortcutError = nil
+            refreshSpotlightConflict()
         } else {
             shortcutError = "\(new.displayString) is in use by macOS or another app. Choose another."
         }
@@ -71,6 +85,14 @@ struct SettingsView: View {
                 if let error = model.shortcutError {
                     Text(error).foregroundStyle(.red).font(.callout)
                 }
+                if model.blockedBySpotlight {
+                    SpotlightConflict(model: model)
+                }
+                Picker("Panel width", selection: $model.compact) {
+                    Text("Standard").tag(false)
+                    Text("Compact").tag(true)
+                }
+                .pickerStyle(.segmented)
                 Toggle("Launch at login", isOn: Binding(get: { model.launchAtLogin }, set: model.setLaunchAtLogin))
                 if let error = model.launchAtLoginError {
                     Text(error).foregroundStyle(.red).font(.callout)
@@ -159,10 +181,30 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+        .background(Color.auraBlack)
+        .tint(Color.auraPurple)
+        .preferredColorScheme(.dark)
         .frame(width: 600)
         .fixedSize(horizontal: false, vertical: true)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.refreshPasteAccess()
+            model.refreshSpotlightConflict()
+        }
+    }
+}
+
+struct SpotlightConflict: View {
+    @ObservedObject var model: SettingsModel
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text("Spotlight also uses ⌘Space. Turn off \"Show Spotlight search\" in Keyboard Shortcuts > Spotlight, or choose another shortcut.")
+                .font(.callout)
+                .foregroundStyle(Color(Aura.orange))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Open Keyboard Shortcuts…", action: model.openKeyboardShortcuts)
         }
     }
 }

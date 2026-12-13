@@ -69,6 +69,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.onboarding?.page = OnboardingModel.Page(rawValue: page) ?? .intro
             return self?.onboardingWindow
         }
+        bench?.onShowSettings = { [weak self] in
+            self?.showSettings(activate: false)
+            return self?.settingsWindow
+        }
         bench?.onAdvanceOnboarding = { [weak self] in self?.onboarding?.advance() }
         bench?.start()
         if bench == nil {
@@ -265,16 +269,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    @objc func openSettings() {
+    @objc func openSettings() { showSettings(activate: true) }
+
+    func showSettings(activate: Bool) {
         if settingsWindow == nil {
             let settings = sharedSettingsModel()
             let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(model: settings)))
             window.title = "Latch Settings"
+            window.appearance = NSAppearance(named: .darkAqua)
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false
             window.center()
             window.delegate = self
             settingsWindow = window
+        }
+        guard activate else {
+            settingsWindow?.orderFrontRegardless()
+            return
         }
         NSApp.activate()
         settingsWindow?.makeKeyAndOrderFront(nil)

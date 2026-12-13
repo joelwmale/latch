@@ -245,7 +245,16 @@ private struct ShortcutPage: View {
                 if let error = settings.shortcutError {
                     Text(error).font(.callout).foregroundStyle(Color(Aura.red))
                 }
+                if settings.blockedBySpotlight {
+                    SpotlightConflict(model: settings)
+                        .buttonStyle(AuraButtonStyle(prominent: false))
+                        .transition(.opacity)
+                }
             }
+            .animation(Motion.easeOut(0.25), value: settings.blockedBySpotlight)
+        }
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
+            settings.refreshSpotlightConflict()
         }
     }
 }

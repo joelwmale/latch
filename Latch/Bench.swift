@@ -27,6 +27,7 @@ final class Bench {
     /// Shows the onboarding window on the given page and returns it.
     var onShowOnboarding: ((Int) -> NSWindow?)?
     var onAdvanceOnboarding: (() -> Void)?
+    var onShowSettings: (() -> NSWindow?)?
 
     static func fromArguments(controller: LauncherController, catalog: AppCatalog) -> Bench? {
         let arguments = CommandLine.arguments
@@ -63,6 +64,10 @@ final class Bench {
         case "files": benchFiles(args, timings: [])
         case "onboarding": benchOnboarding(page: Int(args.first ?? "") ?? 0, seconds: Double(args.dropFirst().first ?? "") ?? 3,
                                            advanceAt: Double(args.dropFirst(2).first ?? ""))
+        case "settings":
+            guard let window = onShowSettings?() else { return finish("no window") }
+            emit("onboarding frame 0,0,0,0 window \(window.windowNumber)")
+            after(Double(args.first ?? "") ?? 3) { self.finish() }
         case "hold": benchHold(query: args.first ?? "", seconds: Double(args.dropFirst().first ?? "") ?? 3,
                                down: Int(args.dropFirst(2).first ?? "") ?? 0, state: args.dropFirst(3).first ?? "")
         default: finish("unknown mode \(mode)")

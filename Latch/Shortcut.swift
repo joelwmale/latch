@@ -6,7 +6,7 @@ struct Shortcut: Codable, Equatable {
     var keyCode: UInt32
     var carbonModifiers: UInt32
 
-    static let defaultShortcut = Shortcut(keyCode: UInt32(kVK_ANSI_E), carbonModifiers: UInt32(cmdKey))
+    static let defaultShortcut = Shortcut(keyCode: UInt32(kVK_Space), carbonModifiers: UInt32(cmdKey))
 
     private static let defaultsKey = "shortcut"
 
@@ -14,6 +14,21 @@ struct Shortcut: Codable, Equatable {
         guard let data = UserDefaults.standard.data(forKey: defaultsKey),
               let shortcut = try? JSONDecoder().decode(Shortcut.self, from: data) else { return defaultShortcut }
         return shortcut
+    }
+
+    /// Spotlight's own ⌘Space wins while it is on, so Latch would never see the key.
+    var isBlockedBySpotlight: Bool {
+        self == Self.defaultShortcut && Self.spotlightUsesCommandSpace
+    }
+
+    private static var spotlightUsesCommandSpace: Bool {
+        // Hot key 64 is "Show Spotlight search". With no entry macOS uses its default, ⌘Space, on.
+        let hotKeys = CFPreferencesCopyAppValue("AppleSymbolicHotKeys" as CFString,
+                                                "com.apple.symbolichotkeys" as CFString) as? [String: Any]
+        guard let spotlight = hotKeys?["64"] as? [String: Any] else { return true }
+        guard (spotlight["enabled"] as? Bool) == true else { return false }
+        let parameters = (spotlight["value"] as? [String: Any])?["parameters"] as? [Int] ?? []
+        return parameters.count >= 3 && parameters[1] == kVK_Space && parameters[2] == Int(NSEvent.ModifierFlags.command.rawValue)
     }
 
     func save() {
