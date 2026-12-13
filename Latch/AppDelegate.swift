@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import LatchCore
 import SwiftUI
 
@@ -68,14 +69,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return self?.onboardingWindow
         }
         bench?.start()
-        if bench == nil, !OnboardingModel.isCompleted {
-            showOnboarding()
+        if bench == nil {
+            enableLaunchAtLoginOnce()
+            if !OnboardingModel.isCompleted { showOnboarding() }
         }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         usage.saveNow()
         memory.saveNow()
+    }
+
+    /// On by default, once: turning it off later in Settings sticks.
+    private func enableLaunchAtLoginOnce() {
+        let key = "launchAtLoginDefaultApplied"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        UserDefaults.standard.set(true, forKey: key)
+        guard SMAppService.mainApp.status != .enabled else { return }
+        do {
+            try SMAppService.mainApp.register()
+        } catch {
+            log.error("Launch at login: \(error.localizedDescription, privacy: .public)")
+        }
+        log.info("Launch at login status \(SMAppService.mainApp.status.rawValue, privacy: .public)")
     }
 
     @objc private func didWake() {

@@ -154,6 +154,20 @@ final class LauncherFeatureTests: XCTestCase {
         XCTAssertEqual(model.selectedItem?.id, selected.id)
     }
 
+    func testForceQuitActionNeedsASecondReturn() throws {
+        model.setQuery("slack")
+        model.showActions(ItemAction.actions(for: try XCTUnwrap(model.selectedItem), isRunning: true))
+        let forceQuit = try XCTUnwrap(model.items.first { $0 == .action(ItemAction(.forceQuit, "Force Quit", "xmark.octagon")) })
+        var runs = 0
+        XCTAssertFalse(model.perform(forceQuit) { _ in runs += 1 })
+        XCTAssertEqual(runs, 0, "the first Return only arms Force Quit")
+        XCTAssertTrue(model.perform(forceQuit) { _ in runs += 1 })
+        XCTAssertEqual(runs, 1)
+
+        let quit = try XCTUnwrap(model.items.first { $0 == .action(ItemAction(.quit, "Quit", "xmark.circle")) })
+        XCTAssertTrue(model.perform(quit) { _ in runs += 1 }, "plain Quit lets the app ask about unsaved work")
+    }
+
     func testTypingLeavesActions() throws {
         model.setQuery("sa")
         model.showActions(ItemAction.actions(for: try XCTUnwrap(model.selectedItem), isRunning: false))

@@ -117,8 +117,11 @@ final class ResultRowView: NSView {
             subtitle = result.url.host
             showSymbol("magnifyingglass.circle.fill", tint: Aura.blue)
         case .action(let action):
-            titleLabel.stringValue = action.title
-            showSymbol(action.symbol, tint: Aura.purple, size: 22)
+            titleLabel.stringValue = armed ? "\(action.title)?" : action.title
+            if armed {
+                subtitle = "Press ↩ again to confirm"
+            }
+            showSymbol(action.symbol, tint: armed ? Aura.orange : Aura.purple, size: 22)
         case .answer(let answer):
             titleLabel.font = Self.answerFont
             // Cut long expressions from the left so the answer always shows.

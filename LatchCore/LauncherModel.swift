@@ -149,7 +149,7 @@ public final class LauncherModel {
     /// activation: the first one only arms it. Returns whether `run` was called.
     @discardableResult
     public func perform(_ item: LauncherItem, run: (LauncherItem) -> Void) -> Bool {
-        if case .command(let result) = item, result.command.needsConfirmation, armedItemID != item.id {
+        if Self.needsConfirmation(item), armedItemID != item.id {
             armedItemID = item.id
             onUpdate?(.selection)
             return false
@@ -157,6 +157,14 @@ public final class LauncherModel {
         armedItemID = nil
         run(item)
         return true
+    }
+
+    static func needsConfirmation(_ item: LauncherItem) -> Bool {
+        switch item {
+        case .command(let result): result.command.needsConfirmation
+        case .action(let action): action.kind == .forceQuit
+        default: false
+        }
     }
 
     // MARK: - Actions

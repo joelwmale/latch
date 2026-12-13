@@ -312,7 +312,7 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         }
         let item = model.items[index]
         if case .action(let action) = item, let target = model.actionTarget {
-            perform(action, on: target)
+            model.perform(item) { _ in perform(action, on: target) }
             return
         }
         model.perform(item) { item in
