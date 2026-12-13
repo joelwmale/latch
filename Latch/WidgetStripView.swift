@@ -14,7 +14,8 @@ final class WidgetStripView: NSView {
         while tiles.count < configs.count {
             let tile = WidgetTileView()
             tile.onClick = { [weak self, weak tile] in
-                guard let link = tile?.link, let url = URL(string: link) else { return }
+                // Links can come from a remote JSON response, so only web pages open.
+                guard let link = tile?.link, let url = URL(string: link), ["http", "https"].contains(url.scheme?.lowercased()) else { return }
                 self?.onOpen?(url)
             }
             addSubview(tile)
