@@ -157,16 +157,17 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
 
     /// Activating Latch raises every window it has open, such as Settings left behind another
     /// app. Only the panel should come forward, so those go back, now and once activation lands.
-    private func keepBehind(_ windows: [NSWindow]) {
-        guard !windows.isEmpty else { return }
-        let sendBack = { windows.forEach { $0.orderBack(nil) } }
-        sendBack()
-        var observer: NSObjectProtocol?
-        observer = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
-                                                          object: nil, queue: .main) { _ in
-            sendBack()
-            if let observer { NotificationCenter.default.removeObserver(observer) }
-        }
+    /// Settings or the tour left open behind another app. Activating Latch would raise them,
+    /// and closing the panel while Latch is still active would make one key and flash it, so
+    /// they are hidden while the panel is open and put back once focus has moved on.
+    private var stashedWindows: [NSWindow] = []
+    private var restoreObserver: NSObjectProtocol?
+
+    private func restoreStashedWindows() {
+        if let restoreObserver { NotificationCenter.default.removeObserver(restoreObserver) }
+        restoreObserver = nil
+        stashedWindows.forEach { $0.orderBack(nil) }
+        stashedWindows = []
     }
 
     /// Sizes the panel to the results, keeping its top edge where it is.
@@ -291,10 +292,13 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         // Alfred-style: Latch becomes the active app while the panel is open, so nothing
         // behind it can take the keyboard, and hands activation back on dismiss.
         if activate {
-            let leftBehind = NSApp.isActive ? [] : NSApp.windows.filter { $0 !== panel && $0.isVisible && $0.canBecomeMain }
+            restoreStashedWindows()
+            if !NSApp.isActive {
+                stashedWindows = NSApp.windows.filter { $0 !== panel && $0.isVisible && $0.canBecomeMain }
+                stashedWindows.forEach { $0.orderOut(nil) }
+            }
             NSApp.activate()
             panel.makeKeyAndOrderFront(nil)
-            keepBehind(leftBehind)
         } else {
             panel.orderFrontRegardless()
         }
@@ -332,8 +336,17 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         if isPreviewing { QLPreviewPanel.shared().orderOut(nil) }
         panel.orderOut(nil)
         panel.contentView?.layer?.removeAllAnimations()
-        guard restoreFocus, let previous = previousApp, !previous.isTerminated else { return }
+        guard restoreFocus, let previous = previousApp, !previous.isTerminated else {
+            restoreStashedWindows()
+            return
+        }
         usage.suppressActivations(of: AppRecord.usageKey(bundleID: previous.bundleIdentifier, path: previous.bundleURL?.path ?? ""))
+        if !stashedWindows.isEmpty {
+            restoreObserver = NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification,
+                                                                     object: nil, queue: .main) { [weak self] _ in
+                self?.restoreStashedWindows()
+            }
+        }
         NSApp.yieldActivation(to: previous)
         previous.activate()
     }
