@@ -5,7 +5,7 @@ BUNDLE_ID := com.joelmale.Latch
 DATA := $(HOME)/Library/Application Support/Latch
 XCODEBUILD := xcodebuild -project Latch.xcodeproj -scheme Latch -derivedDataPath build/dd
 
-.PHONY: project build test test-release install fresh restore
+.PHONY: project build test test-release install fresh restore release
 
 project:
 	xcodegen generate --quiet
@@ -47,3 +47,8 @@ restore:
 	if [ -z "$$latest" ]; then echo "No backup found"; exit 1; fi; \
 	rm -rf "$(DATA)"; mv "$$latest" "$(DATA)"
 	open "$(INSTALLED)"
+
+# Signed, notarized DMG, appcast and Homebrew cask in build/release/$(VERSION).
+# PUBLISH=1 also creates the GitHub release.
+release:
+	Tools/release.sh $(VERSION) $(if $(PUBLISH),--publish)

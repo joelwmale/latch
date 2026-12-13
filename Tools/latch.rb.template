@@ -1,0 +1,19 @@
+cask "latch" do
+  version "{{VERSION}}"
+  sha256 "{{SHA256}}"
+
+  url "https://github.com/joelwmale/latch/releases/download/v#{version}/Latch-#{version}.dmg"
+  name "Latch"
+  desc "Keyboard launcher that learns which apps you use"
+  homepage "https://github.com/joelwmale/latch"
+
+  auto_updates true
+  depends_on macos: ">= :sonoma"
+
+  app "Latch.app"
+
+  zap trash: [
+    "~/Library/Application Support/Latch",
+    "~/Library/Preferences/com.joelmale.Latch.plist",
+  ]
+end

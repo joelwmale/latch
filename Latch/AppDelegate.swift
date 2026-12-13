@@ -1,5 +1,6 @@
 import AppKit
 import ServiceManagement
+import Sparkle
 import LatchCore
 import SwiftUI
 
@@ -24,6 +25,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var onboarding: OnboardingModel?
     private var shortcut = Shortcut.load()
     private var bench: Bench?
+    /// Sparkle: checks the GitHub release feed daily and offers to install newer versions.
+    private var updater: SPUStandardUpdaterController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let directory = Storage.directory
@@ -86,9 +89,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         bench?.onAdvanceOnboarding = { [weak self] in self?.onboarding?.advance() }
         bench?.start()
         if bench == nil {
+            updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
             enableLaunchAtLoginOnce()
             if !OnboardingModel.isCompleted { showOnboarding() }
         }
+    }
+
+    @objc private func checkForUpdates() {
+        updater?.checkForUpdates(nil)
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -149,6 +157,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Open Latch", action: #selector(openPanel), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
         menu.addItem(withTitle: "Welcome Tour", action: #selector(showOnboardingFromMenu), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Check for Updates…", action: #selector(checkForUpdates), keyEquivalent: "").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Latch", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
@@ -160,6 +169,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func installMainMenu() {
         let main = NSMenu()
         let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "Check for Updates…", action: #selector(checkForUpdates), keyEquivalent: "").target = self
         appMenu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Hide Latch", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
