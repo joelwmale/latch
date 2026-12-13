@@ -4,8 +4,12 @@ import LatchCore
 /// Up to three tiles under the search field, shown while the query is empty. They show
 /// cached values only; refreshing happens in the background. A click opens the tile's link.
 final class WidgetStripView: NSView {
-    static let height: CGFloat = 76
+    static let baseHeight: CGFloat = 76
+    static let lineHeight: CGFloat = 17
     static let gap: CGFloat = 8
+
+    /// Grows to fit the tile listing the most lines, so every tile stays the same height.
+    private(set) var preferredHeight = baseHeight
 
     var onOpen: ((URL) -> Void)?
     private var tiles: [WidgetTileView] = []
@@ -26,6 +30,8 @@ final class WidgetStripView: NSView {
             guard !tile.isHidden else { continue }
             tile.configure(configs[index], snapshot: snapshots[configs[index].id], theme: theme)
         }
+        let lines = configs.map { WidgetTileView.lineCount(snapshots[$0.id]) }.max() ?? 0
+        preferredHeight = Self.baseHeight + CGFloat(max(0, lines - 1)) * Self.lineHeight
         needsLayout = true
     }
 
@@ -33,9 +39,14 @@ final class WidgetStripView: NSView {
         super.layout()
         let visible = tiles.filter { !$0.isHidden }
         guard !visible.isEmpty else { return }
-        let width = (bounds.width - Self.gap * CGFloat(visible.count - 1)) / CGFloat(visible.count)
-        for (index, tile) in visible.enumerated() {
-            tile.frame = NSRect(x: CGFloat(index) * (width + Self.gap), y: 0, width: width, height: bounds.height)
+        // A tile listing items gets twice the share, so its lines have room to read.
+        let weights = visible.map { $0.hasLines ? 2.0 : 1.0 }
+        let unit = (bounds.width - Self.gap * CGFloat(visible.count - 1)) / weights.reduce(0, +)
+        var x: CGFloat = 0
+        for (tile, weight) in zip(visible, weights) {
+            let width = (unit * weight).rounded()
+            tile.frame = NSRect(x: x, y: 0, width: min(width, bounds.width - x), height: bounds.height)
+            x += width + Self.gap
         }
     }
 }
@@ -49,6 +60,15 @@ final class WidgetTileView: NSView {
     private let detailLabel = NSTextField(labelWithString: "")
     private let symbolView = NSImageView()
     private let statusDot = CALayer()
+    private let badgeLabel = NSTextField(labelWithString: "")
+    private var lineViews: [LineView] = []
+    var hasLines: Bool { lineViews.contains { !$0.isHidden } }
+
+    /// Lines in place of the detail: the listed items plus an "N more" line.
+    static func lineCount(_ snapshot: WidgetSnapshot?) -> Int {
+        guard let snapshot, !snapshot.lines.isEmpty else { return 1 }
+        return snapshot.lines.count + (snapshot.moreLines > 0 ? 1 : 0)
+    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -59,7 +79,9 @@ final class WidgetTileView: NSView {
         nameLabel.font = .systemFont(ofSize: 11, weight: .medium)
         valueLabel.font = .systemFont(ofSize: 20, weight: .semibold)
         detailLabel.font = .systemFont(ofSize: 11)
-        for label in [nameLabel, valueLabel, detailLabel] {
+        badgeLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+        badgeLabel.alignment = .right
+        for label in [nameLabel, valueLabel, detailLabel, badgeLabel] {
             label.lineBreakMode = .byTruncatingTail
             label.maximumNumberOfLines = 1
             addSubview(label)
@@ -101,8 +123,25 @@ final class WidgetTileView: NSView {
         case .none: statusDot.backgroundColor = nil
         }
         CATransaction.commit()
+        badgeLabel.stringValue = snapshot?.badge ?? ""
+        badgeLabel.textColor = theme.secondaryText
+
+        var lines = snapshot?.lines.map { ($0.title, $0.detail, $0.status) } ?? []
+        if let more = snapshot?.moreLines, more > 0, !lines.isEmpty { lines.append(("", "\(more) more", .none)) }
+        while lineViews.count < lines.count {
+            let view = LineView()
+            addSubview(view)
+            lineViews.append(view)
+        }
+        for (index, view) in lineViews.enumerated() {
+            view.isHidden = index >= lines.count
+            if !view.isHidden { view.configure(lines[index], theme: theme) }
+        }
+        detailLabel.isHidden = !lines.isEmpty
+
         link = snapshot?.openURL
-        setAccessibilityLabel([config.name, valueLabel.stringValue, detailLabel.stringValue].joined(separator: ", "))
+        let spoken = lines.isEmpty ? [detailLabel.stringValue] : lines.map { [$0.0, $0.1].filter { !$0.isEmpty }.joined(separator: " ") }
+        setAccessibilityLabel(([config.name, badgeLabel.stringValue, valueLabel.stringValue] + spoken).filter { !$0.isEmpty }.joined(separator: ", "))
         needsLayout = true
     }
 
@@ -111,14 +150,21 @@ final class WidgetTileView: NSView {
         let inset: CGFloat = 12
         let width = bounds.width - inset * 2
         let symbolSize: CGFloat = symbolView.image == nil ? 0 : 24
-        nameLabel.frame = NSRect(x: inset, y: bounds.height - 10 - 14, width: width - 12, height: 14)
+        let top = bounds.height
+        let dotSpace: CGFloat = statusDot.backgroundColor == nil ? 0 : 13
+        let badgeWidth = badgeLabel.stringValue.isEmpty ? 0 : ceil(badgeLabel.intrinsicContentSize.width) + 4
+        badgeLabel.frame = NSRect(x: bounds.width - inset - dotSpace - badgeWidth, y: top - 10 - 14, width: badgeWidth, height: 14)
+        nameLabel.frame = NSRect(x: inset, y: top - 10 - 14, width: width - dotSpace - badgeWidth - 8, height: 14)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        statusDot.frame = NSRect(x: bounds.width - inset - 7, y: bounds.height - 10 - 10.5, width: 7, height: 7)
+        statusDot.frame = NSRect(x: bounds.width - inset - 7, y: top - 10 - 10.5, width: 7, height: 7)
         CATransaction.commit()
-        valueLabel.frame = NSRect(x: inset, y: 24, width: width - symbolSize - 4, height: 26)
-        symbolView.frame = NSRect(x: bounds.width - inset - symbolSize, y: 25, width: symbolSize, height: symbolSize)
-        detailLabel.frame = NSRect(x: inset, y: 9, width: width, height: 14)
+        valueLabel.frame = NSRect(x: inset, y: top - 52, width: width - symbolSize - 4, height: 26)
+        symbolView.frame = NSRect(x: bounds.width - inset - symbolSize, y: top - 51, width: symbolSize, height: symbolSize)
+        detailLabel.frame = NSRect(x: inset, y: top - 67, width: width, height: 14)
+        for (index, view) in lineViews.enumerated() where !view.isHidden {
+            view.frame = NSRect(x: inset, y: top - 67 - CGFloat(index) * WidgetStripView.lineHeight, width: width, height: 14)
+        }
     }
 
     override func mouseUp(with event: NSEvent) {
@@ -127,5 +173,52 @@ final class WidgetTileView: NSView {
 
     override func resetCursorRects() {
         if link != nil { addCursorRect(bounds, cursor: .pointingHand) }
+    }
+}
+
+/// One listed item: a status dot, the item's name and what is wrong with it.
+private final class LineView: NSView {
+    private let dot = CALayer()
+    private let label = NSTextField(labelWithString: "")
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        dot.cornerRadius = 2.5
+        layer?.addSublayer(dot)
+        label.lineBreakMode = .byTruncatingTail
+        label.maximumNumberOfLines = 1
+        addSubview(label)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func configure(_ line: (title: String, detail: String, status: WidgetSnapshot.Status), theme: Theme) {
+        let text = NSMutableAttributedString()
+        if !line.title.isEmpty {
+            text.append(NSAttributedString(string: line.title + "  ", attributes: [
+                .font: NSFont.systemFont(ofSize: 11, weight: .medium), .foregroundColor: theme.primaryText.withAlphaComponent(0.9)]))
+        }
+        text.append(NSAttributedString(string: line.detail, attributes: [
+            .font: NSFont.systemFont(ofSize: 11), .foregroundColor: theme.secondaryText]))
+        label.attributedStringValue = text
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        switch line.status {
+        case .ok: dot.backgroundColor = Aura.green.cgColor
+        case .warn: dot.backgroundColor = Aura.orange.cgColor
+        case .bad: dot.backgroundColor = Aura.red.cgColor
+        case .none: dot.backgroundColor = nil
+        }
+        CATransaction.commit()
+    }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        dot.frame = NSRect(x: 0, y: bounds.midY - 2.5, width: 5, height: 5)
+        CATransaction.commit()
+        label.frame = NSRect(x: 11, y: 0, width: bounds.width - 11, height: bounds.height)
     }
 }

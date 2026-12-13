@@ -38,6 +38,35 @@ final class WidgetTests: XCTestCase {
         XCTAssertEqual(JSONTemplate.snapshot(for: preset, json: json(#"{"data": {"state": "down"}}"#)).status, .bad)
     }
 
+    func testPulsewiseListsSignalsUnderTheValue() {
+        let preset = WidgetConfig.pulsewise()
+        let busy = JSONTemplate.snapshot(for: preset, json: json("""
+        {"data": {"state": "down", "value": "1 down", "headline": "a.com down", "sites_total": 14, "sites_up": 13,
+          "signals": [
+            {"severity": "down", "site": "a.com", "message": "Down for 12 min"},
+            {"severity": "warning", "site": "b.com", "message": "Response time up 41%"},
+            {"severity": "warning", "site": null, "message": "Incident open"},
+            {"severity": "warning", "site": "c.com", "message": "Certificate expires in 5 days"},
+            {"severity": "warning", "site": "d.com", "message": "Broken links"}]}}
+        """))
+        XCTAssertEqual(busy.badge, "13/14 up")
+        XCTAssertEqual(busy.lines.map(\.title), ["a.com", "b.com", ""])
+        XCTAssertEqual(busy.lines.map(\.status), [.bad, .warn, .warn])
+        XCTAssertEqual(busy.lines[2].detail, "Incident open")
+        XCTAssertEqual(busy.moreLines, 2)
+
+        let quiet = JSONTemplate.snapshot(for: preset, json: json(#"{"data": {"state": "ok", "signals": []}}"#))
+        XCTAssertNil(quiet.badge)
+        XCTAssertTrue(quiet.lines.isEmpty)
+    }
+
+    func testPulsewiseWidgetsFromBeforeTheListGainIt() throws {
+        let old = #"[{"kind":"custom","name":"Pulsewise","url":"https://pulsewise.app/api/v1/summary"}]"#
+        let config = try XCTUnwrap(try JSONDecoder().decode([WidgetConfig].self, from: Data(old.utf8)).first)
+        XCTAssertEqual(config.listPath, "data.signals")
+        XCTAssertEqual(config.badgeTemplate, WidgetConfig.pulsewise().badgeTemplate)
+    }
+
     func testOlderConfigFilesStillLoad() throws {
         let old = #"[{"id":"11111111-1111-1111-1111-111111111111","kind":"custom","name":"X","url":"https://a.b","okValue":"0"}]"#
         let configs = try JSONDecoder().decode([WidgetConfig].self, from: Data(old.utf8))

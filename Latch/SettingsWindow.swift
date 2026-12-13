@@ -517,13 +517,22 @@ private struct CustomWidgetFields: View {
                     AuraTextField(placeholder: "Amber: warning", text: $widget.warnValue, monospaced: true).frame(width: 130)
                 }
             }
+            FieldRow("Badge") { AuraTextField(placeholder: "{data.sites_up}/{data.sites_total} up", text: $widget.badgeTemplate, monospaced: true) }
+            FieldRow("List") { AuraTextField(placeholder: "data.signals", text: $widget.listPath, monospaced: true) }
+            FieldRow("Each item") {
+                HStack(spacing: 8) {
+                    AuraTextField(placeholder: "{site}", text: $widget.itemTemplate, monospaced: true)
+                    AuraTextField(placeholder: "{message}", text: $widget.itemDetailTemplate, monospaced: true)
+                    AuraTextField(placeholder: "{severity}", text: $widget.itemStatusTemplate, monospaced: true).frame(width: 130)
+                }
+            }
             FieldRow("Opens") { AuraTextField(placeholder: "{data.dashboard_url}", text: $widget.openURL, monospaced: true) }
             FieldRow("Refresh") {
                 Stepper("Every \(widget.refreshMinutes) min", value: $widget.refreshMinutes, in: 1...120)
                     .font(.system(size: 13))
                     .foregroundStyle(Palette.text)
             }
-            Text("{path} reads a JSON value, such as {data.sites.0.name}. {count:data.sites} counts a list, and {count:data.sites[online=true]} counts matching items.")
+            Text("{path} reads a JSON value, such as {data.sites.0.name}. {count:data.sites} counts a list, and {count:data.sites[online=true]} counts matching items. A list shows up to 3 items in place of the detail; each item's templates read from the item, and its status uses the same green and amber values.")
                 .font(.system(size: 12))
                 .foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)

@@ -150,7 +150,7 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
     private var panelHeight: CGFloat {
         let count = model.items.count
         var top = Self.inset + Self.fieldBoxHeight
-        if showsWidgets { top += Self.fieldGap + WidgetStripView.height }
+        if showsWidgets { top += Self.fieldGap + strip.preferredHeight }
         guard count > 0 else { return top + Self.inset }
         return top + Self.fieldGap + CGFloat(count) * ResultRowView.height + Self.inset
     }
@@ -192,8 +192,8 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         var y = box.minY - Self.fieldGap
         strip.isHidden = !showsWidgets
         if !strip.isHidden {
-            y -= WidgetStripView.height
-            strip.frame = NSRect(x: Self.inset, y: y, width: bounds.width - Self.inset * 2, height: WidgetStripView.height)
+            y -= strip.preferredHeight
+            strip.frame = NSRect(x: Self.inset, y: y, width: bounds.width - Self.inset * 2, height: strip.preferredHeight)
             y -= Self.fieldGap
         }
         for (index, row) in rows.enumerated() {

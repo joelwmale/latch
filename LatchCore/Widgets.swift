@@ -25,6 +25,14 @@ public struct WidgetConfig: Codable, Identifiable, Equatable, Sendable {
     /// Custom: opened on click. May use templates too.
     public var openURL = ""
     public var refreshMinutes = 5
+    /// Custom: short text beside the status dot, such as "13/14 up".
+    public var badgeTemplate = ""
+    /// Custom: a JSON list shown as lines under the value in place of the detail, each line
+    /// rendered from the item ("{site}", "{message}") with its own status dot.
+    public var listPath = ""
+    public var itemTemplate = ""
+    public var itemDetailTemplate = ""
+    public var itemStatusTemplate = ""
 
     public init(kind: Kind, name: String) {
         self.kind = kind
@@ -52,6 +60,20 @@ public struct WidgetConfig: Codable, Identifiable, Equatable, Sendable {
         warnValue = get(.warnValue, "")
         openURL = get(.openURL, "")
         refreshMinutes = get(.refreshMinutes, 5)
+        badgeTemplate = get(.badgeTemplate, "")
+        listPath = get(.listPath, "")
+        itemTemplate = get(.itemTemplate, "")
+        itemDetailTemplate = get(.itemDetailTemplate, "")
+        itemStatusTemplate = get(.itemStatusTemplate, "")
+        // Pulsewise widgets added before the list existed pick it up.
+        if url == Self.pulsewiseURL, listPath.isEmpty {
+            let preset = Self.pulsewise()
+            badgeTemplate = preset.badgeTemplate
+            listPath = preset.listPath
+            itemTemplate = preset.itemTemplate
+            itemDetailTemplate = preset.itemDetailTemplate
+            itemStatusTemplate = preset.itemStatusTemplate
+        }
     }
 
     public static func weather(city: String) -> WidgetConfig {
@@ -67,7 +89,7 @@ public struct WidgetConfig: Codable, Identifiable, Equatable, Sendable {
     /// Pulsewise's widget summary endpoint; each user supplies their own API key.
     public static func pulsewise() -> WidgetConfig {
         var config = WidgetConfig(kind: .custom, name: "Pulsewise")
-        config.url = "https://pulsewise.app/api/v1/summary"
+        config.url = pulsewiseURL
         config.valueTemplate = "{data.value}"
         config.detailTemplate = "{data.headline}"
         config.statusTemplate = "{data.state}"
@@ -75,8 +97,15 @@ public struct WidgetConfig: Codable, Identifiable, Equatable, Sendable {
         config.warnValue = "warning"
         config.openURL = "{data.dashboard_url}"
         config.refreshMinutes = 2
+        config.badgeTemplate = "{data.sites_up}/{data.sites_total} up"
+        config.listPath = "data.signals"
+        config.itemTemplate = "{site}"
+        config.itemDetailTemplate = "{message}"
+        config.itemStatusTemplate = "{severity}"
         return config
     }
+
+    static let pulsewiseURL = "https://pulsewise.app/api/v1/summary"
 }
 
 public struct WidgetSnapshot: Codable, Equatable, Sendable {
@@ -93,6 +122,19 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
     public var error: String?
     /// A GitHub API URL whose "title" should replace the value; resolved before display.
     public var titleSource: URL?
+    public var badge: String?
+    /// Shown in place of the detail when present.
+    public var lines: [Line] = []
+    /// Items past the shown lines.
+    public var moreLines = 0
+
+    public struct Line: Codable, Equatable, Sendable {
+        public var title: String
+        public var detail: String
+        public var status: Status
+    }
+
+    public static let maxLines = 3
 
     public init(value: String, detail: String, status: Status = .none, symbol: String? = nil,
                 openURL: String? = nil, updated: Date = Date(), error: String? = nil) {
@@ -164,15 +206,29 @@ public enum JSONTemplate {
     }
 
     public static func snapshot(for config: WidgetConfig, json: Any, now: Date = Date()) -> WidgetSnapshot {
-        var status = WidgetSnapshot.Status.none
-        if !config.statusTemplate.isEmpty {
-            let rendered = render(config.statusTemplate, json: json)
-            status = rendered == config.okValue ? .ok : (!config.warnValue.isEmpty && rendered == config.warnValue ? .warn : .bad)
+        func status(_ template: String, in json: Any) -> WidgetSnapshot.Status {
+            guard !template.isEmpty else { return .none }
+            let rendered = render(template, json: json)
+            return rendered == config.okValue ? .ok : (!config.warnValue.isEmpty && rendered == config.warnValue ? .warn : .bad)
         }
         let open = render(config.openURL, json: json)
-        return WidgetSnapshot(value: render(config.valueTemplate, json: json),
-                              detail: render(config.detailTemplate, json: json),
-                              status: status, openURL: open.isEmpty ? nil : open, updated: now)
+        var snapshot = WidgetSnapshot(value: render(config.valueTemplate, json: json),
+                                      detail: render(config.detailTemplate, json: json),
+                                      status: status(config.statusTemplate, in: json),
+                                      openURL: open.isEmpty ? nil : open, updated: now)
+        let badge = render(config.badgeTemplate, json: json)
+        // Over missing fields a template renders to just its literal text ("/ up").
+        snapshot.badge = badge == render(config.badgeTemplate, json: [String: Any]()) ? nil : badge
+        if !config.listPath.isEmpty, let items = value(at: config.listPath, in: json) as? [Any] {
+            let lines = items.map { item in
+                WidgetSnapshot.Line(title: render(config.itemTemplate, json: item),
+                                    detail: render(config.itemDetailTemplate, json: item),
+                                    status: status(config.itemStatusTemplate, in: item))
+            }.filter { !$0.title.isEmpty || !$0.detail.isEmpty }
+            snapshot.lines = Array(lines.prefix(WidgetSnapshot.maxLines))
+            snapshot.moreLines = max(0, lines.count - WidgetSnapshot.maxLines)
+        }
+        return snapshot
     }
 }
 
