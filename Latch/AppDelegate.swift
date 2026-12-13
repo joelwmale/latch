@@ -76,7 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func installStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: "Latch")
+        item.button?.image = Self.menuBarImage
         let menu = NSMenu()
         menu.addItem(withTitle: "Open Latch", action: #selector(openPanel), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
@@ -85,6 +85,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.menu = menu
         statusItem = item
     }
+
+    /// The app icon's latch "L", as a template image for the menu bar.
+    static let menuBarImage: NSImage = {
+        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: NSRect(x: 3, y: 3, width: 3.5, height: 12), xRadius: 1.75, yRadius: 1.75).fill()
+            NSBezierPath(roundedRect: NSRect(x: 3, y: 3, width: 10, height: 3.5), xRadius: 1.75, yRadius: 1.75).fill()
+            NSBezierPath(roundedRect: NSRect(x: 12.5, y: 1.5, width: 2.5, height: 6.5), xRadius: 1.25, yRadius: 1.25).fill()
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = "Latch"
+        return image
+    }()
 
     @objc private func openPanel() {
         controller.show()

@@ -82,7 +82,7 @@ LATCH_STORAGE_DIR=/tmp/latch-bench $BIN --bench query prit "Print Centre" ":hear
 LATCH_LATENCY_LOG=1 $BIN          # appends real open and keystroke timings to latency.log
 ```
 
-`Tools/make_fixture_app.sh` builds launchable fixture apps for `select`.
+`Tools/make_fixture_app.sh` builds launchable fixture apps for `select`. `swift Tools/make_icon.swift Latch/Assets.xcassets/AppIcon.appiconset` regenerates the app icon.
 
 ## Verified
 

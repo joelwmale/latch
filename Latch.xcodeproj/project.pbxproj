@@ -15,6 +15,7 @@
 		32FAD272039D3B004EDFD54F /* EmojiIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20E30EF0E13F2EE80B6C13B0 /* EmojiIndex.swift */; };
 		397BA7915672D002458C4188 /* UsageStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92DFC504BD284CD1760AC483 /* UsageStore.swift */; };
 		3C191E5A82B9ED817F981F30 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C1F2FE029C164C9EF0D0363 /* Theme.swift */; };
+		40BC157DDA20B57A118C84D8 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 01219C9AD111129EAA237236 /* Assets.xcassets */; };
 		43ADB79AAD7E84960724E465 /* FSEventWatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A06BEA1A63A61BF903B9194 /* FSEventWatcher.swift */; };
 		4539781AEF8A737923E749F5 /* LauncherModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F79B4482611EAC878CD6D8EA /* LauncherModel.swift */; };
 		4D3017EA578336C5734ECCDD /* AppRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B60EE51EBD6DD8DC6E0918B /* AppRecord.swift */; };
@@ -88,6 +89,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		01219C9AD111129EAA237236 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		20E30EF0E13F2EE80B6C13B0 /* EmojiIndex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiIndex.swift; sourceTree = "<group>"; };
 		27E6DDE3CB3C2C0007DECDAF /* LauncherController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LauncherController.swift; sourceTree = "<group>"; };
 		2A06BEA1A63A61BF903B9194 /* FSEventWatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FSEventWatcher.swift; sourceTree = "<group>"; };
@@ -178,6 +180,7 @@
 			children = (
 				C704F7C7609A3D89E5D2AB39 /* AppActions.swift */,
 				626DFD7397EE9AB80A706D81 /* AppDelegate.swift */,
+				01219C9AD111129EAA237236 /* Assets.xcassets */,
 				B82698C7DC064D7DFB46B347 /* Bench.swift */,
 				5A45F2EAD51DAA8768859144 /* HotKey.swift */,
 				65F30CD9EB5797C7B07F0D4D /* IconProvider.swift */,
@@ -336,6 +339,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				40BC157DDA20B57A118C84D8 /* Assets.xcassets in Resources */,
 				AEBBC47C39C4DE894E99CF98 /* emoji.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
