@@ -24,6 +24,8 @@ final class Bench {
     private let args: [String]
     private var ready = false
     private var catalogWaiters: [(AppCatalog.Change) -> Void] = []
+    /// Shows the onboarding window on the given page and returns it.
+    var onShowOnboarding: ((Int) -> NSWindow?)?
 
     static func fromArguments(controller: LauncherController, catalog: AppCatalog) -> Bench? {
         let arguments = CommandLine.arguments
@@ -57,12 +59,21 @@ final class Bench {
         case "select": benchSelect(query: args.first ?? "", times: Int(args.dropFirst().first ?? "") ?? 1)
         case "query": benchQuery(args)
         case "motion": benchMotion()
+        case "onboarding": benchOnboarding(page: Int(args.first ?? "") ?? 0, seconds: Double(args.dropFirst().first ?? "") ?? 3)
         case "hold": benchHold(query: args.first ?? "", seconds: Double(args.dropFirst().first ?? "") ?? 3, down: Int(args.dropFirst(2).first ?? "") ?? 0)
         default: finish("unknown mode \(mode)")
         }
     }
 
     // MARK: - Modes
+
+    private func benchOnboarding(page: Int, seconds: Double) {
+        guard let window = onShowOnboarding?(page), let screen = window.screen else { return finish("no window") }
+        let f = window.frame
+        // screencapture -R wants top-left origin points.
+        emit("onboarding frame \(Int(f.minX)),\(Int(screen.frame.maxY - f.maxY)),\(Int(f.width)),\(Int(f.height)) window \(window.windowNumber)")
+        after(seconds) { self.finish() }
+    }
 
     private func benchOpen(count: Int, iteration: Int = 0) {
         if iteration == 0 { controller.metrics.reset() }

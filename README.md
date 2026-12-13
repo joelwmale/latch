@@ -1,6 +1,6 @@
 # Latch
 
-A keyboard launcher for macOS. It ranks apps by text relevance plus a bounded boost from the apps you actually use, and it pastes emoji (`:heart`).
+A keyboard launcher for macOS. It ranks apps by text relevance plus a bounded boost from the apps you actually use and what you picked for each query. It also opens System Settings panes, pastes emoji (`:heart`), calculates (`1+4`) and converts currency (`100 usd to aud`).
 
 ## Build and run
 
@@ -19,7 +19,11 @@ Tests:
 
 ```sh
 xcodebuild -project Latch.xcodeproj -scheme Latch -derivedDataPath build/dd test
+# latency targets only run optimized:
+xcodebuild -project Latch.xcodeproj -scheme Latch -configuration Release ENABLE_TESTABILITY=YES -derivedDataPath build/dd test
 ```
+
+The first launch shows a short welcome tour. It is in the menu bar menu afterwards.
 
 Latch runs as a menu bar agent and has no Dock icon. The default shortcut is ⌘E. A second app that registers the same shortcut steals focus from the panel, so change one of them. Settings are under the menu bar icon or ⌘, while the panel is open.
 
@@ -29,23 +33,27 @@ Latch runs as a menu bar agent and has no Dock icon. The default shortcut is ⌘
 |---|---|
 | ⌘E | Open or close the panel |
 | ↑ ↓ | Move the selection |
-| ↩ | Open the selected app, or paste the selected emoji |
+| ↩ | Open the selected app or pane, paste the selected emoji, or copy the answer |
 | ⌘1-⌘9 | Open that row |
 | ⎋ | Close and return focus to the previous app |
 | `:` + text | Search emoji |
+| `1+4`, `200 + 10%`, `sqrt(2)` | Calculate |
+| `100 usd to aud`, `€20`, `50 gbp` | Convert currency (to your local currency if no target) |
 
 Pasting emoji into other apps needs Accessibility access (System Settings > Privacy & Security > Accessibility). Without it the emoji is copied to the clipboard. A debug build is re-signed on every build, so macOS may ask again after rebuilding.
 
 ## How ranking works
 
-- **Text relevance** comes in tiers: exact name or alias, prefix, word prefix ("code" in Visual Studio Code), acronym ("vsc"), substring, then fuzzy. Matching ignores case, diacritics and width, and covers localized names (for example "Print Centre" in en-AU), bundle names, file names and your aliases.
+- **Text relevance** comes in tiers: exact name or alias, prefix, word prefix ("code" in Visual Studio Code), acronym ("vsc"), substring, one typo for queries of 4+ letters ("pirtunl"), then fuzzy. Matching ignores case, diacritics and width, and covers localized names (for example "Print Centre" in en-AU), bundle names, file names and your aliases.
 - **Usage** is a decayed count per app with a 7-day half-life. A launch from Latch counts 1, and switching to an app any other way counts 0.5. A launch and the activation it causes count once, and repeated switching within 10 minutes counts once.
 - **The usage boost is capped at 180 points.** That is enough to reorder matches in the same or a neighbouring tier ("pri" across Pritunl and Print Centre, "code" across Codeshot and Visual Studio Code). It cannot lift a fuzzy match over a prefix match, or anything over an exact name. See `Ranking.maxUsageBoost` and the tier constants in `Matcher`.
-- Usage, the index, aliases and icons are stored in `~/Library/Application Support/Latch`. Reset usage in Settings. Nothing goes over the network.
+- **Query memory** remembers which result you picked for each query and its prefixes (14-day half-life), so after picking Pritunl from `p` a couple of times, `p` opens it. This boost is capped at 150 points, with the same tier limits.
+- Usage, query memory, the index, aliases and icons are stored in `~/Library/Application Support/Latch`. Reset usage in Settings clears both.
+- Search and ranking never use the network. The only request Latch makes is for exchange rates, when you type a conversion and the cached rates are over 12 hours old: one GET of a public file from the [fawazahmed0 currency API](https://github.com/fawazahmed0/exchange-api) (public domain), with no data about you. Offline, it uses the cached rates.
 
 ## Indexing
 
-The index covers `/Applications`, `/System/Applications`, `~/Applications` and `/System/Library/CoreServices/Applications`, including nested folders up to 4 levels deep.
+The index covers `/Applications`, `/System/Applications`, `~/Applications` and `/System/Library/CoreServices/Applications`, including nested folders up to 4 levels deep, plus System Settings panes from `/System/Library/ExtensionKit/Extensions`.
 
 - Apps are keyed by bundle ID, so moves, renames and updates keep their history.
 - Duplicate installs are all listed with their path, and the copy used last ranks first.

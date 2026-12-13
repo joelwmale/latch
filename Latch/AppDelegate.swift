@@ -16,6 +16,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private var settingsWindow: NSWindow?
     private var settingsModel: SettingsModel?
+    private var onboardingWindow: NSWindow?
+    private var onboarding: OnboardingModel?
     private var shortcut = Shortcut.load()
     private var bench: Bench?
 
@@ -56,7 +58,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installStatusItem()
 
         bench = Bench.fromArguments(controller: controller, catalog: catalog)
+        bench?.onShowOnboarding = { [weak self] page in
+            self?.showOnboarding(activate: false)
+            self?.onboarding?.page = OnboardingModel.Page(rawValue: page) ?? .intro
+            return self?.onboardingWindow
+        }
         bench?.start()
+        if bench == nil, !OnboardingModel.isCompleted {
+            showOnboarding()
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -73,6 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotKey = nil
         hotKey = HotKey(shortcut) { [weak self] eventTime in
             self?.controller.toggle(triggeredAt: eventTime)
+            self?.onboarding?.shortcutWorks = true
         }
         if hotKey == nil {
             log.error("Could not register shortcut \(shortcut.displayString, privacy: .public)")
@@ -86,6 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         menu.addItem(withTitle: "Open Latch", action: #selector(openPanel), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
+        menu.addItem(withTitle: "Welcome Tour", action: #selector(showOnboardingFromMenu), keyEquivalent: "").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Latch", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
@@ -114,45 +126,96 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         records.sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
     }
 
+    /// One settings model, shared by the Settings window and onboarding.
+    private func sharedSettingsModel() -> SettingsModel {
+        if let settingsModel { return settingsModel }
+        let settings = SettingsModel(shortcut: shortcut, aliases: aliases.aliases)
+        settings.apps = sortedApps(catalog.snapshot())
+        settings.onShortcutChange = { [weak self] new in
+            guard let self else { return false }
+            guard registerHotKey(new) else {
+                registerHotKey(shortcut)
+                return false
+            }
+            shortcut = new
+            new.save()
+            onboarding?.shortcutWorks = false
+            return true
+        }
+        settings.onRecordingChange = { [weak self] recording in
+            guard let self else { return }
+            if recording { hotKey = nil } else if hotKey == nil { registerHotKey(shortcut) }
+        }
+        settings.onAliasesChange = { [weak self] list in
+            self?.aliases.set(list)
+            self?.model.aliasesDidChange(self?.aliases.aliases ?? [])
+        }
+        settings.onResetUsage = { [weak self] in
+            self?.usage.reset()
+            self?.memory.reset()
+            self?.model.usageDidChange()
+        }
+        settings.onRequestPasteAccess = {
+            TextPaster().requestAccess()
+        }
+        settingsModel = settings
+        return settings
+    }
+
+    @objc private func showOnboardingFromMenu() {
+        showOnboarding()
+    }
+
+    /// Benchmarks pass `activate: false` so the window never takes keystrokes from the user.
+    func showOnboarding(activate: Bool = true) {
+        if onboardingWindow == nil {
+            let model = OnboardingModel(settings: sharedSettingsModel())
+            model.onFinish = { [weak self] in
+                OnboardingModel.isCompleted = true
+                self?.onboardingWindow?.close()
+            }
+            let window = NSWindow(contentViewController: NSHostingController(rootView: OnboardingView(model: model)))
+            window.styleMask = [.titled, .closable, .fullSizeContentView]
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+            window.isMovableByWindowBackground = true
+            window.setContentSize(NSSize(width: 560, height: 480))
+            window.backgroundColor = Aura.black
+            window.isReleasedWhenClosed = false
+            window.delegate = self
+            window.center()
+            onboardingWindow = window
+            onboarding = model
+        }
+        if activate {
+            NSApp.activate()
+            onboardingWindow?.makeKeyAndOrderFront(nil)
+        } else {
+            onboardingWindow?.orderFrontRegardless()
+        }
+    }
+
     @objc func openSettings() {
         if settingsWindow == nil {
-            let settings = SettingsModel(shortcut: shortcut, aliases: aliases.aliases)
-            settings.apps = sortedApps(catalog.snapshot())
-            settings.onShortcutChange = { [weak self] new in
-                guard let self else { return false }
-                guard registerHotKey(new) else {
-                    registerHotKey(shortcut)
-                    return false
-                }
-                shortcut = new
-                new.save()
-                return true
-            }
-            settings.onRecordingChange = { [weak self] recording in
-                guard let self else { return }
-                if recording { hotKey = nil } else if hotKey == nil { registerHotKey(shortcut) }
-            }
-            settings.onAliasesChange = { [weak self] list in
-                self?.aliases.set(list)
-                self?.model.aliasesDidChange(self?.aliases.aliases ?? [])
-            }
-            settings.onResetUsage = { [weak self] in
-                self?.usage.reset()
-                self?.memory.reset()
-                self?.model.usageDidChange()
-            }
-            settings.onRequestPasteAccess = {
-                TextPaster().requestAccess()
-            }
+            let settings = sharedSettingsModel()
             let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(model: settings)))
             window.title = "Latch Settings"
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false
             window.center()
             settingsWindow = window
-            settingsModel = settings
         }
         NSApp.activate()
         settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+}
+
+extension AppDelegate: NSWindowDelegate {
+    func windowWillClose(_ notification: Notification) {
+        guard (notification.object as? NSWindow) === onboardingWindow else { return }
+        // Closing the tour any way counts as done; it stays in the menu bar menu.
+        OnboardingModel.isCompleted = true
+        onboardingWindow = nil
+        onboarding = nil
     }
 }
