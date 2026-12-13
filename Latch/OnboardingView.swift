@@ -23,11 +23,18 @@ final class OnboardingModel: ObservableObject {
 
     @Published var page: Page = .intro
     @Published var shortcutWorks = false
+    /// Counts presses so each one can show on the keycaps.
+    @Published var shortcutPresses = 0
     let settings: SettingsModel
     var onFinish: (() -> Void)?
 
     init(settings: SettingsModel) {
         self.settings = settings
+    }
+
+    func shortcutPressed() {
+        shortcutWorks = true
+        shortcutPresses += 1
     }
 
     func advance() {
@@ -209,14 +216,14 @@ private struct ShortcutPage: View {
     var body: some View {
         PageLayout(title: "Your shortcut") {
             VStack(spacing: 22) {
-                KeyCaps(shortcut: settings.shortcut, lit: model.shortcutWorks, firstOrder: 1)
+                KeyCaps(shortcut: settings.shortcut, lit: model.shortcutWorks, presses: model.shortcutPresses, firstOrder: 1)
                 Group {
                     if model.shortcutWorks {
                         Label("Works", systemImage: "checkmark.circle.fill")
                             .foregroundStyle(Color.auraGreen)
                             .transition(.scale(scale: 0.9).combined(with: .opacity))
                     } else {
-                        Text("Try it now, then press Escape to come back.")
+                        Text("Press it to try it.")
                             .foregroundStyle(Color.auraMuted)
                     }
                 }
@@ -366,8 +373,10 @@ private struct PageDots: View {
 private struct KeyCaps: View {
     let shortcut: Shortcut
     let lit: Bool
+    var presses = 0
     /// Entrance order of the first cap; the rest follow one step apart.
     var firstOrder = 1
+    @State private var pressed = false
 
     var body: some View {
         HStack(spacing: 10) {
@@ -390,7 +399,16 @@ private struct KeyCaps: View {
                     .entrance(firstOrder + index, pop: true)
             }
         }
+        .scaleEffect(pressed ? 0.94 : 1)
+        .offset(y: pressed ? 2 : 0)
         .animation(Motion.easeOut(0.3), value: lit)
+        .onChange(of: presses) {
+            // Down quickly like a real key, then back up on a spring.
+            withAnimation(Motion.easeOut(0.08)) { pressed = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                withAnimation(Motion.pop) { pressed = false }
+            }
+        }
         .accessibilityElement()
         .accessibilityLabel("Shortcut \(shortcut.displayString)")
     }

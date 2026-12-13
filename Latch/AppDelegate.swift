@@ -114,10 +114,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotKey = nil
         hotKey = HotKey(shortcut) { [weak self] eventTime in
             guard let self else { return }
-            // During the tour the shortcut belongs to its own step, where it is tried out.
-            if let onboarding, onboarding.page != .shortcut { return }
+            // During the tour the panel stays closed; the shortcut step shows the press instead.
+            if let onboarding {
+                if onboarding.page == .shortcut { onboarding.shortcutPressed() }
+                return
+            }
             controller.toggle(triggeredAt: eventTime)
-            onboarding?.shortcutWorks = true
         }
         if hotKey == nil {
             log.error("Could not register shortcut \(shortcut.displayString, privacy: .public)")
