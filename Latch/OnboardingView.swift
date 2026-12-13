@@ -125,9 +125,11 @@ private struct IntroPage: View {
                 Text("Latch")
                     .font(.system(size: 34, weight: .semibold))
                     .foregroundStyle(Color.auraWhite)
-                Text("Open apps, emoji and answers from the keyboard.")
+                Text("Open apps and settings, paste emoji, calculate and convert currency, all from the keyboard.")
                     .font(.system(size: 15))
                     .foregroundStyle(Color.auraMuted)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.top, 20)
             .opacity(showText ? 1 : 0)
