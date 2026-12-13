@@ -7,11 +7,13 @@ A keyboard launcher for macOS. It ranks apps by text relevance plus a bounded bo
 Requires Xcode 16 or later and macOS 14 or later. No third-party dependencies.
 
 ```sh
-open Latch.xcodeproj          # scheme "Latch", Run
-# or
-xcodebuild -project Latch.xcodeproj -scheme Latch -configuration Release -derivedDataPath build/dd build
-open build/dd/Build/Products/Release/Latch.app
+make install    # build Release, sign, copy to /Applications and launch
+make test       # unit tests; `make test-release` also runs the latency targets
+make fresh      # first launch as if newly downloaded; history is moved aside
+make restore    # bring the history from the last `make fresh` back
 ```
+
+Signing uses the "Apple Development" identity of team FJBJWD9MD8 (`project.yml`). A stable signature keeps Accessibility access across rebuilds.
 
 `project.yml` is the source of truth for the project file. After adding or removing files, run `xcodegen generate`.
 

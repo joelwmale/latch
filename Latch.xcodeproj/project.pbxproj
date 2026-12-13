@@ -342,15 +342,15 @@
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					06B1283878F3E0AF00EBE0D3 = {
-						DevelopmentTeam = "";
+						DevelopmentTeam = FJBJWD9MD8;
 						ProvisioningStyle = Manual;
 					};
 					8F9B92CB970C2A200A183731 = {
-						DevelopmentTeam = "";
+						DevelopmentTeam = FJBJWD9MD8;
 						ProvisioningStyle = Manual;
 					};
 					FC638522CE66B3D0E3F7310F = {
-						DevelopmentTeam = "";
+						DevelopmentTeam = FJBJWD9MD8;
 						ProvisioningStyle = Manual;
 					};
 				};
@@ -504,12 +504,12 @@
 				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
-				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Manual;
 				COPY_PHASE_STRIP = NO;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = FJBJWD9MD8;
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -572,12 +572,12 @@
 				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
-				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Manual;
 				COPY_PHASE_STRIP = NO;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = FJBJWD9MD8;
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
