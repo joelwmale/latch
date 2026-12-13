@@ -66,6 +66,7 @@ final class Bench {
         case "onboarding": benchOnboarding(page: Int(args.first ?? "") ?? 0, seconds: Double(args.dropFirst().first ?? "") ?? 3,
                                            advanceAt: Double(args.dropFirst(2).first ?? ""))
         case "settings":
+            if args.count > 1, let page = SettingsPage(rawValue: args[1]) { SettingsView.initialPage = page }
             guard let window = onShowSettings?() else { return finish("no window") }
             emit("onboarding frame 0,0,0,0 window \(window.windowNumber)")
             after(Double(args.first ?? "") ?? 3) { self.finish() }

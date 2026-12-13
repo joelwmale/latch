@@ -6,6 +6,8 @@ public final class WidgetCenter {
     public private(set) var configs: [WidgetConfig]
     public private(set) var snapshots: [UUID: WidgetSnapshot]
     public var onChange: (() -> Void)?
+    /// Further listeners, such as Settings, notified after `onChange`.
+    public var observers: [() -> Void] = []
 
     /// The custom widget's key, or a GitHub token, from the Keychain.
     private let secret: (WidgetConfig) -> String?
@@ -37,6 +39,7 @@ public final class WidgetCenter {
         if let directory { JSONFile.write(configs, to: directory.appendingPathComponent("widgets.json")) }
         saveCache()
         onChange?()
+        observers.forEach { $0() }
         for config in configs where changed.contains(config.id) { refresh(config) }
     }
 
@@ -83,6 +86,7 @@ public final class WidgetCenter {
         }
         saveCache()
         onChange?()
+        observers.forEach { $0() }
     }
 
     private func saveCache() {

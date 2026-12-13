@@ -46,6 +46,7 @@
 		92AB88975401D83AAB3C0F4F /* Calculator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 313EBCE496CBEEDC3A124FD8 /* Calculator.swift */; };
 		A51AFE2FAA70E19F82B86B68 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80CC7862667BF508CF9F4A8D /* OnboardingView.swift */; };
 		A61C05ACE97A3B0FB7CED035 /* AppScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E4FA7669C70DA65C40C66B2 /* AppScanner.swift */; };
+		A81468D108363D03B53F8169 /* SettingsWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 017F230367A37397A1A155A0 /* SettingsWindow.swift */; };
 		A8A952397FA649582B2BFC2D /* LauncherPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A5C3FDE82D52C22E739209D /* LauncherPanel.swift */; };
 		AEBBC47C39C4DE894E99CF98 /* emoji.json in Resources */ = {isa = PBXBuildFile; fileRef = F88FCB917504EF0EF9A7906B /* emoji.json */; };
 		B21D329A996F47127AA07EEC /* LatchCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E9DDE865AFAE33FD4C4EFF41 /* LatchCore.framework */; };
@@ -112,6 +113,7 @@
 
 /* Begin PBXFileReference section */
 		01219C9AD111129EAA237236 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		017F230367A37397A1A155A0 /* SettingsWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsWindow.swift; sourceTree = "<group>"; };
 		10EF6834950FB1A61965787C /* Widgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Widgets.swift; sourceTree = "<group>"; };
 		20E30EF0E13F2EE80B6C13B0 /* EmojiIndex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiIndex.swift; sourceTree = "<group>"; };
 		27E6DDE3CB3C2C0007DECDAF /* LauncherController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LauncherController.swift; sourceTree = "<group>"; };
@@ -236,6 +238,7 @@
 				80CC7862667BF508CF9F4A8D /* OnboardingView.swift */,
 				6E643C7234B1B1930A4AB2E0 /* ResultRowView.swift */,
 				8A6AE8E5B4FD41759DC731E4 /* SettingsView.swift */,
+				017F230367A37397A1A155A0 /* SettingsWindow.swift */,
 				C482BFEBDDF964BF7712A3C3 /* Shortcut.swift */,
 				2C1F2FE029C164C9EF0D0363 /* Theme.swift */,
 				9BF81BE97A87BE2B468CC7FE /* WidgetSecrets.swift */,
@@ -446,6 +449,7 @@
 				A51AFE2FAA70E19F82B86B68 /* OnboardingView.swift in Sources */,
 				7FDE426EA6B7EB4625556896 /* ResultRowView.swift in Sources */,
 				E1FBB039A9BF333909DC6F38 /* SettingsView.swift in Sources */,
+				A81468D108363D03B53F8169 /* SettingsWindow.swift in Sources */,
 				F8E75218FF15A6A04C64D9F0 /* Shortcut.swift in Sources */,
 				3C191E5A82B9ED817F981F30 /* Theme.swift in Sources */,
 				CBDE3B62D65F5AAA21E9E3C3 /* WidgetSecrets.swift in Sources */,

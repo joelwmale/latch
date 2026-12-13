@@ -239,6 +239,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             TextPaster().requestAccess()
         }
         settings.widgets = widgets.configs
+        settings.widgetSnapshots = widgets.snapshots
+        widgets.observers.append { [weak self, weak settings] in
+            guard let self else { return }
+            settings?.widgetSnapshots = widgets.snapshots
+        }
+        settings.onShowTour = { [weak self] in self?.showOnboarding() }
         settings.onWidgetsChange = { [weak self] list in self?.widgets.setConfigs(list) }
         settings.onWidgetKeyChange = { [weak self] id in self?.widgets.refresh(id: id) }
         settings.webSearches = webSearches.searches
@@ -291,7 +297,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(model: settings)))
             window.title = "Latch Settings"
             window.appearance = NSAppearance(named: .darkAqua)
-            window.styleMask = [.titled, .closable]
+            window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+            window.backgroundColor = Aura.black
+            window.setContentSize(NSSize(width: 900, height: 660))
+            window.contentMinSize = NSSize(width: 860, height: 620)
             window.isReleasedWhenClosed = false
             window.center()
             window.delegate = self
