@@ -287,7 +287,17 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
             NSSound.beep()
             return
         }
-        switch model.items[index] {
+        let item = model.items[index]
+        model.recordChoice(item)
+        switch item {
+        case .answer(let answer):
+            guard let text = answer.copyText else {
+                NSSound.beep()
+                return
+            }
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+            hide(restoreFocus: true)
         case .app(let result):
             let previous = previousApp
             hide(restoreFocus: false)

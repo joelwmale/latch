@@ -179,6 +179,7 @@ final class Bench {
         for query in queries {
             controller.type(query)
             let names = controller.model.items.prefix(3).compactMap { item -> String? in
+                if case .answer(let answer) = item { return "= \(answer.title)" }
                 if case .app(let result) = item { return result.record.displayName }
                 if case .emoji(let result) = item { return result.entry.emoji }
                 return nil

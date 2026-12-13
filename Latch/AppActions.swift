@@ -18,7 +18,7 @@ final class AppLauncher {
         usage.suppressActivations(of: record.key, for: 10)
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true
-        NSWorkspace.shared.openApplication(at: record.url, configuration: configuration) { [usage] _, error in
+        let completion: (NSRunningApplication?, Error?) -> Void = { [usage] _, error in
             DispatchQueue.main.async {
                 if let error {
                     log.error("Could not open \(record.path, privacy: .public): \(error.localizedDescription, privacy: .public)")
@@ -29,7 +29,16 @@ final class AppLauncher {
                 usage.record(.launcherLaunch, key: record.key, path: record.path)
             }
         }
+        if let settings = record.settingsURL.flatMap(URL.init(string:)) {
+            // The pane opens inside System Settings, whose activation should not count too.
+            usage.suppressActivations(of: AppRecord.usageKey(bundleID: Self.systemSettingsBundleID, path: ""), for: 10)
+            NSWorkspace.shared.open(settings, configuration: configuration, completionHandler: completion)
+        } else {
+            NSWorkspace.shared.openApplication(at: record.url, configuration: configuration, completionHandler: completion)
+        }
     }
+
+    static let systemSettingsBundleID = "com.apple.systempreferences"
 }
 
 /// Counts apps the user switches to outside the launcher.

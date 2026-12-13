@@ -1,12 +1,23 @@
 import Foundation
 
 public enum LauncherItem: Equatable, Sendable {
+    case answer(QuickAnswer)
     case app(AppResult)
     case emoji(EmojiResult)
 
     public var id: String {
         switch self {
+        case .answer: "answer"
         case .app(let result): "app:\(result.record.path)"
+        case .emoji(let result): result.entry.usageKey
+        }
+    }
+
+    /// Key that usage and query memory are recorded under.
+    public var usageKey: String? {
+        switch self {
+        case .answer: nil
+        case .app(let result): result.record.key
         case .emoji(let result): result.entry.usageKey
         }
     }
@@ -29,10 +40,28 @@ public final class LauncherModel {
 
     public let engine: SearchEngine
     public let emoji: EmojiIndex?
+    public let answers: QuickAnswers?
 
-    public init(engine: SearchEngine, emoji: EmojiIndex?) {
+    public init(engine: SearchEngine, emoji: EmojiIndex?, answers: QuickAnswers? = nil) {
         self.engine = engine
         self.emoji = emoji
+        self.answers = answers
+    }
+
+    /// The query without the emoji prefix.
+    var searchText: String { isEmojiMode ? String(query.dropFirst(Self.emojiPrefix.count)) : query }
+
+    /// Teaches query memory that this item was wanted for the current query.
+    public func recordChoice(_ item: LauncherItem) {
+        guard let key = item.usageKey else { return }
+        engine.memory?.recordSelection(query: searchText, key: key)
+    }
+
+    /// Exchange rates arrived: a conversion on screen can now show its result.
+    public func ratesDidChange() {
+        guard !isEmojiMode else { return }
+        refresh(preservingSelection: true)
+        onUpdate?(.catalog)
     }
 
     public var isEmojiMode: Bool { emoji != nil && query.hasPrefix(Self.emojiPrefix) }
@@ -82,7 +111,9 @@ public final class LauncherModel {
     private func refresh(preservingSelection: Bool) {
         let previous = preservingSelection ? selectedItem?.id : nil
         if isEmojiMode, let emoji {
-            items = emoji.search(String(query.dropFirst(Self.emojiPrefix.count)), limit: Self.maxItems).map(LauncherItem.emoji)
+            items = emoji.search(searchText, limit: Self.maxItems).map(LauncherItem.emoji)
+        } else if let answer = answers?.answer(for: query) {
+            items = [.answer(answer)] + engine.search(query, limit: Self.maxItems - 1).map(LauncherItem.app)
         } else {
             items = engine.search(query, limit: Self.maxItems).map(LauncherItem.app)
         }

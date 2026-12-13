@@ -3,6 +3,8 @@ import LatchCore
 
 final class ResultRowView: NSView {
     static let height: CGFloat = 52
+    static let titleFont = NSFont.systemFont(ofSize: 17)
+    static let answerFont = NSFont.monospacedDigitSystemFont(ofSize: 20, weight: .medium)
 
     var onClick: (() -> Void)?
 
@@ -24,7 +26,7 @@ final class ResultRowView: NSView {
         iconView.imageScaling = .scaleProportionallyUpOrDown
         glyphLabel.font = .systemFont(ofSize: 28)
         glyphLabel.alignment = .center
-        titleLabel.font = .systemFont(ofSize: 17)
+        titleLabel.font = Self.titleFont
         titleLabel.lineBreakMode = .byTruncatingTail
         subtitleLabel.font = .systemFont(ofSize: 11.5)
         subtitleLabel.lineBreakMode = .byTruncatingMiddle
@@ -74,10 +76,12 @@ final class ResultRowView: NSView {
         case .app(let result):
             let record = result.record
             titleLabel.stringValue = record.displayName
-            subtitleLabel.stringValue = (record.path as NSString).abbreviatingWithTildeInPath
+            titleLabel.font = Self.titleFont
+            subtitleLabel.stringValue = record.isSettingsPane ? "System Settings" : (record.path as NSString).abbreviatingWithTildeInPath
             hasSubtitle = true
             glyphLabel.isHidden = true
             iconView.isHidden = false
+            iconView.contentTintColor = nil
             representedPath = record.path
             if let cached = icons.cachedIcon(for: record) {
                 iconView.image = cached
@@ -89,8 +93,27 @@ final class ResultRowView: NSView {
                 }
             }
             setAccessibilityLabel(record.displayName)
+        case .answer(let answer):
+            representedPath = nil
+            titleLabel.stringValue = answer.title
+            titleLabel.font = Self.answerFont
+            subtitleLabel.stringValue = answer.detail ?? ""
+            hasSubtitle = answer.detail != nil
+            glyphLabel.isHidden = true
+            iconView.isHidden = false
+            let symbol = switch answer.kind {
+            case .math: "equal.circle.fill"
+            case .currency: "dollarsign.arrow.trianglehead.counterclockwise.rotate.90"
+            case .ratesUnavailable: "wifi.exclamationmark"
+            }
+            iconView.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: 26, weight: .regular))
+                ?? NSImage(systemSymbolName: "equal.circle.fill", accessibilityDescription: nil)
+            iconView.contentTintColor = answer.kind == .ratesUnavailable ? Aura.orange : Aura.green
+            setAccessibilityLabel(answer.title)
         case .emoji(let result):
             representedPath = nil
+            titleLabel.font = Self.titleFont
             let name = result.entry.name
             titleLabel.stringValue = name.prefix(1).uppercased() + name.dropFirst()
             subtitleLabel.stringValue = ""

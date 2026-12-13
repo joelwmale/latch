@@ -2,7 +2,15 @@ import XCTest
 @testable import LatchCore
 
 /// Keystroke-to-results cost of ranking, on this machine's real apps plus synthetic padding.
+/// Unoptimized Debug code is 10-20x slower here, so the targets only apply to Release:
+/// xcodebuild ... -configuration Release ENABLE_TESTABILITY=YES test
 final class SearchLatencyTests: XCTestCase {
+    override func setUpWithError() throws {
+        #if DEBUG
+        throw XCTSkip("Latency targets apply to optimized builds; run with -configuration Release")
+        #endif
+    }
+
     func testQueryLatencyOnWarmIndex() {
         let usage = UsageStore(storeURL: nil)
         let engine = SearchEngine(usage: usage)

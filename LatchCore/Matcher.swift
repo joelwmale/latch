@@ -1,13 +1,14 @@
 import Foundation
 
 public enum MatchKind: Int, Comparable, Sendable, CustomStringConvertible {
-    case fuzzy, substring, acronym, wordPrefix, prefix, exact
+    case fuzzy, typo, substring, acronym, wordPrefix, prefix, exact
 
     public static func < (lhs: MatchKind, rhs: MatchKind) -> Bool { lhs.rawValue < rhs.rawValue }
 
     public var description: String {
         switch self {
         case .fuzzy: "fuzzy"
+        case .typo: "typo"
         case .substring: "substring"
         case .acronym: "acronym"
         case .wordPrefix: "word-prefix"
@@ -33,6 +34,9 @@ public enum Matcher {
     static let wordPrefix: Double = 720
     static let acronym: Double = 640
     static let substring: Double = 420
+    static let typo: Double = 360
+    /// Shorter queries have too many one-edit neighbours to be useful.
+    static let typoMinimumLength = 4
     static let fuzzyFloor: Double = 100
     static let fuzzyCeiling: Double = 350
 
@@ -48,30 +52,81 @@ public enum Matcher {
     public static func match(_ query: NormalizedText, _ name: NormalizedText, isAlias: Bool = false, allowFuzzy: Bool = true) -> TextMatch? {
         let q = query.compact
         let n = name.compact
-        guard !q.isEmpty, !n.isEmpty, q.count <= n.count else { return nil }
+        guard !q.isEmpty, !n.isEmpty else { return nil }
         let coverage = Double(q.count) / Double(n.count)
+        let fits = q.count <= n.count
 
-        if q == n {
-            return TextMatch(kind: .exact, score: isAlias ? exactAlias : exact)
-        }
-        if n.starts(with: q) {
-            return TextMatch(kind: .prefix, score: (isAlias ? aliasPrefix : prefix) + coverage * 60)
-        }
-        if isAlias { return nil }
+        if fits {
+            if q == n {
+                return TextMatch(kind: .exact, score: isAlias ? exactAlias : exact)
+            }
+            if n.starts(with: q) {
+                return TextMatch(kind: .prefix, score: (isAlias ? aliasPrefix : prefix) + coverage * 60)
+            }
+            if isAlias { return nil }
 
-        if let wordIndex = wordPrefixIndex(query, name) {
-            return TextMatch(kind: .wordPrefix, score: wordPrefix + coverage * 60 - Double(min(wordIndex, 5)) * 5)
+            if let wordIndex = wordPrefixIndex(query, name) {
+                return TextMatch(kind: .wordPrefix, score: wordPrefix + coverage * 60 - Double(min(wordIndex, 5)) * 5)
+            }
+            if q.count >= 2, name.initials.count >= q.count, name.initials.starts(with: q) {
+                return TextMatch(kind: .acronym, score: acronym + Double(q.count) / Double(name.initials.count) * 30)
+            }
+            if q.count >= 2, contains(n, q) {
+                return TextMatch(kind: .substring, score: substring + coverage * 80)
+            }
         }
-        if q.count >= 2, name.initials.count >= q.count, name.initials.starts(with: q) {
-            return TextMatch(kind: .acronym, score: acronym + Double(q.count) / Double(name.initials.count) * 30)
+        guard allowFuzzy, !isAlias else { return nil }
+        if q.count >= typoMinimumLength, let wordIndex = typoWordIndex(q, name) {
+            return TextMatch(kind: .typo, score: typo + min(1, coverage) * 50 - Double(min(wordIndex, 5)) * 5)
         }
-        if q.count >= 2, contains(n, q) {
-            return TextMatch(kind: .substring, score: substring + coverage * 80)
-        }
-        if allowFuzzy, q.count >= 2, let quality = fuzzyQuality(q, name) {
+        if fits, q.count >= 2, let quality = fuzzyQuality(q, name) {
             return TextMatch(kind: .fuzzy, score: fuzzyFloor + (fuzzyCeiling - fuzzyFloor) * quality)
         }
         return nil
+    }
+
+    /// Index of the first word (0 = the whole name) whose start is within one edit
+    /// (insert, delete, substitute or swap adjacent letters) of the query.
+    static func typoWordIndex(_ q: NormalizedText.Scalars, _ name: NormalizedText) -> Int? {
+        let n = name.compact
+        for (index, start) in name.wordStarts.enumerated() {
+            let remaining = n.count - start
+            guard remaining >= q.count - 1 else { continue }
+            // Cheap filter: one edit leaves the first or second letter in place.
+            let first = n[start]
+            guard first == q[0] || first == q[1] || (remaining > 1 && n[start + 1] == q[0]) else { continue }
+            if withinOneEdit(q, n, from: start) { return index }
+        }
+        return nil
+    }
+
+    /// Whether some prefix of `n[start...]` is at most one edit from `q`: a substitution,
+    /// an adjacent swap, or one letter missing or extra. Linear, with no allocation, because
+    /// it runs against every name that matched nothing better.
+    static func withinOneEdit(_ q: NormalizedText.Scalars, _ n: NormalizedText.Scalars, from start: Int) -> Bool {
+        let available = n.count - start
+        // Same length: one substitution or one swap.
+        if available >= q.count {
+            var i = 0
+            while i < q.count, q[i] == n[start + i] { i += 1 }
+            if i == q.count { return true }
+            if q[(i + 1)...].elementsEqual(n[(start + i + 1)..<(start + q.count)]) { return true }
+            if i + 1 < q.count, q[i] == n[start + i + 1], q[i + 1] == n[start + i],
+               q[(i + 2)...].elementsEqual(n[(start + i + 2)..<(start + q.count)]) { return true }
+        }
+        // The query has an extra letter: dropping one of its letters gives a prefix.
+        if available >= q.count - 1 {
+            var i = 0
+            while i < q.count - 1, q[i] == n[start + i] { i += 1 }
+            if q[(i + 1)...].elementsEqual(n[(start + i)..<(start + q.count - 1)]) { return true }
+        }
+        // The query is missing a letter: the prefix one longer, minus one letter, is the query.
+        if available >= q.count + 1 {
+            var i = 0
+            while i < q.count, q[i] == n[start + i] { i += 1 }
+            if q[i...].elementsEqual(n[(start + i + 1)..<(start + q.count + 1)]) { return true }
+        }
+        return false
     }
 
     /// Index of the first later word the query is a prefix of (allowing it to run on into

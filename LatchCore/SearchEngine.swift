@@ -12,6 +12,17 @@ public enum Ranking {
         guard frecency > 0 else { return 0 }
         return maxUsageBoost * (1 - exp(-frecency / boostScale))
     }
+
+    /// Upper bound on the boost for having picked an item after typing this exact query.
+    /// Together with the usage boost it stays below the gap from a prefix match to an
+    /// exact name, and from fuzzy to prefix.
+    public static let maxQueryBoost: Double = 150
+    static let queryBoostScale: Double = 1.5
+
+    public static func queryBoost(_ score: Double) -> Double {
+        guard score > 0 else { return 0 }
+        return maxQueryBoost * (1 - exp(-score / queryBoostScale))
+    }
 }
 
 public struct AppResult: Sendable, Equatable {
@@ -19,6 +30,7 @@ public struct AppResult: Sendable, Equatable {
     public let score: Double
     public let textScore: Double
     public let usageBoost: Double
+    public let queryBoost: Double
     public let kind: MatchKind?
 }
 
@@ -32,12 +44,14 @@ public final class SearchEngine {
     }
 
     public let usage: UsageStore
+    public let memory: QueryMemory?
     private(set) var prepared: [Prepared] = []
     private var namesCache: [String: (BundleFingerprint, [NormalizedText])] = [:]
     private var aliases: [Alias] = []
 
-    public init(usage: UsageStore) {
+    public init(usage: UsageStore, memory: QueryMemory? = nil) {
         self.usage = usage
+        self.memory = memory
     }
 
     public var records: [AppRecord] { prepared.map(\.record) }
@@ -77,6 +91,7 @@ public final class SearchEngine {
         let query = NormalizedText(text)
         guard !query.isEmpty else { return recent(limit: limit) }
 
+        let learned = memory?.scores(normalizedQuery: QueryMemory.normalize(text)) ?? [:]
         var results: [AppResult] = []
         for entry in prepared {
             var best: TextMatch?
@@ -91,7 +106,9 @@ public final class SearchEngine {
             }
             guard let best else { continue }
             let boost = boost(for: entry.record)
-            results.append(AppResult(record: entry.record, score: best.score + boost, textScore: best.score, usageBoost: boost, kind: best.kind))
+            let picked = Ranking.queryBoost(learned[entry.record.key] ?? 0)
+            results.append(AppResult(record: entry.record, score: best.score + boost + picked, textScore: best.score,
+                                     usageBoost: boost, queryBoost: picked, kind: best.kind))
         }
         return Array(results.sorted(by: Self.order).prefix(limit))
     }
@@ -105,7 +122,7 @@ public final class SearchEngine {
             let lastPath = usage.lastPath(for: key)
             let record = candidates.first { $0.path == lastPath } ?? candidates[0]
             let boost = Ranking.usageBoost(usage.score(for: key))
-            return AppResult(record: record, score: boost, textScore: 0, usageBoost: boost, kind: nil)
+            return AppResult(record: record, score: boost, textScore: 0, usageBoost: boost, queryBoost: 0, kind: nil)
         }
     }
 

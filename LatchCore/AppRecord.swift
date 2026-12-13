@@ -18,11 +18,17 @@ public struct AppRecord: Codable, Hashable, Sendable, Identifiable {
     public var names: [String]
     public var version: String?
     public var fingerprint: BundleFingerprint
+    /// Set for a System Settings pane, which opens by URL rather than as an app.
+    public var settingsURL: String?
+
+    public var isSettingsPane: Bool { settingsURL != nil }
 
     public var id: String { path }
 
     /// Stable identity for usage and aliases: survives moves, renames and updates.
-    public var key: String { Self.usageKey(bundleID: bundleID, path: path) }
+    public var key: String {
+        isSettingsPane ? "settings:\((bundleID ?? path).lowercased())" : Self.usageKey(bundleID: bundleID, path: path)
+    }
 
     public static func usageKey(bundleID: String?, path: String) -> String {
         bundleID.map { "bundle:\($0.lowercased())" } ?? "path:\(path)"
@@ -30,7 +36,9 @@ public struct AppRecord: Codable, Hashable, Sendable, Identifiable {
 
     public var url: URL { URL(fileURLWithPath: path) }
 
-    public init(path: String, bundleID: String?, displayName: String, names: [String], version: String?, fingerprint: BundleFingerprint) {
+    public init(path: String, bundleID: String?, displayName: String, names: [String], version: String?,
+                fingerprint: BundleFingerprint, settingsURL: String? = nil) {
+        self.settingsURL = settingsURL
         self.path = path
         self.bundleID = bundleID
         self.displayName = displayName

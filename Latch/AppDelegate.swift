@@ -4,6 +4,8 @@ import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var usage: UsageStore!
+    private var memory: QueryMemory!
+    private var rates: RatesStore!
     private var aliases: AliasStore!
     private var catalog: AppCatalog!
     private var model: LauncherModel!
@@ -21,13 +23,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let directory = Storage.directory
         usage = UsageStore(storeURL: directory.appendingPathComponent("usage.json"))
         aliases = AliasStore(storeURL: directory.appendingPathComponent("aliases.json"))
+        memory = QueryMemory(storeURL: directory.appendingPathComponent("queries.json"))
+        rates = RatesStore(storeURL: directory.appendingPathComponent("rates.json"))
         icons = IconProvider()
 
-        let engine = SearchEngine(usage: usage)
+        let engine = SearchEngine(usage: usage, memory: memory)
         engine.update(aliases: aliases.aliases)
         let emoji = Bundle.main.url(forResource: "emoji", withExtension: "json")
-            .flatMap { try? EmojiIndex(contentsOf: $0, usage: usage) }
-        model = LauncherModel(engine: engine, emoji: emoji)
+            .flatMap { try? EmojiIndex(contentsOf: $0, usage: usage, memory: memory) }
+        model = LauncherModel(engine: engine, emoji: emoji, answers: QuickAnswers(rates: rates))
+        rates.onChange = { [weak self] in self?.model.ratesDidChange() }
 
         controller = LauncherController(model: model, launcher: AppLauncher(usage: usage), paster: TextPaster(), usage: usage, icons: icons)
         controller.onOpenSettings = { [weak self] in self?.openSettings() }
@@ -56,6 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         usage.saveNow()
+        memory.saveNow()
     }
 
     @objc private func didWake() {
@@ -132,6 +138,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             settings.onResetUsage = { [weak self] in
                 self?.usage.reset()
+                self?.memory.reset()
                 self?.model.usageDidChange()
             }
             settings.onRequestPasteAccess = {

@@ -44,17 +44,19 @@ public final class EmojiIndex {
 
     private let prepared: [Prepared]
     private let usage: UsageStore
+    private let memory: QueryMemory?
 
-    public init(entries: [EmojiEntry], usage: UsageStore) {
+    public init(entries: [EmojiEntry], usage: UsageStore, memory: QueryMemory? = nil) {
         self.usage = usage
+        self.memory = memory
         prepared = entries.enumerated().map { i, entry in
             Prepared(entry: entry, order: i, name: NormalizedText(entry.name), keywords: entry.keywords.map(NormalizedText.init))
         }
     }
 
-    public convenience init(contentsOf url: URL, usage: UsageStore) throws {
+    public convenience init(contentsOf url: URL, usage: UsageStore, memory: QueryMemory? = nil) throws {
         let entries = try JSONDecoder().decode([EmojiEntry].self, from: Data(contentsOf: url))
-        self.init(entries: entries, usage: usage)
+        self.init(entries: entries, usage: usage, memory: memory)
     }
 
     public var count: Int { prepared.count }
@@ -63,6 +65,7 @@ public final class EmojiIndex {
         let query = NormalizedText(text)
         guard !query.isEmpty else { return frequent(limit: limit) }
 
+        let learned = memory?.scores(normalizedQuery: QueryMemory.normalize(text)) ?? [:]
         var scored: [(Prepared, Double)] = []
         for item in prepared {
             var best = Matcher.match(query, item.name)?.score ?? 0
@@ -77,6 +80,7 @@ public final class EmojiIndex {
             }
             guard best > 0 else { continue }
             let boost = Ranking.usageBoost(usage.score(for: item.entry.usageKey)) + Self.commonBoost(item.entry.commonRank)
+                + Ranking.queryBoost(learned[item.entry.usageKey] ?? 0)
             scored.append((item, best + boost))
         }
         scored.sort { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0.order < $1.0.order }

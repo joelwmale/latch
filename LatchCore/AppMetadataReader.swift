@@ -2,8 +2,10 @@ import Foundation
 
 public enum BundleReadResult: Equatable {
     case valid(AppRecord)
-    /// Present but not usable yet, usually because it is still being copied.
+    /// Present but not usable yet, usually because it is still being copied. Retried.
     case incomplete(String)
+    /// Complete, but not something to list (a background-only app, a non-settings extension).
+    case ignored(String)
     case missing
 }
 
@@ -25,6 +27,7 @@ public enum AppMetadataReader {
     }
 
     public static func read(path: String, preferences: [String] = LocalizationPreferences.current) -> BundleReadResult {
+        if path.hasSuffix(".appex") { return readSettingsPane(path: path, preferences: preferences) }
         guard let fingerprint = fingerprint(path: path) else { return .missing }
         let resolved = (path as NSString).resolvingSymlinksInPath
         let contents = (resolved as NSString).appendingPathComponent("Contents")
@@ -44,7 +47,7 @@ public enum AppMetadataReader {
             return .incomplete("Info.plist missing or unreadable")
         }
         if info["LSBackgroundOnly"] as? Bool == true || (info["LSBackgroundOnly"] as? String) == "1" {
-            return .incomplete("background-only")
+            return .ignored("background-only")
         }
         guard let executable = info["CFBundleExecutable"] as? String else {
             return .incomplete("no CFBundleExecutable")
@@ -58,6 +61,38 @@ public enum AppMetadataReader {
         let resources = (contents as NSString).appendingPathComponent("Resources")
         let localized = localizedInfo(resources: resources, preferences: preferences, development: info["CFBundleDevelopmentRegion"] as? String)
         return .valid(makeRecord(path: path, info: info, localized: localized, fingerprint: fingerprint))
+    }
+
+    static let settingsExtensionPoint = "com.apple.Settings.extension.ui"
+    /// Panes that exist for plumbing and have no page of their own.
+    static let hiddenSettingsPanes: Set<String> = ["com.apple.FollowUpSettings.FollowUpSettingsExtension"]
+
+    /// A System Settings pane (an ExtensionKit extension). `.incomplete` when it is not one.
+    static func readSettingsPane(path: String, preferences: [String]) -> BundleReadResult {
+        guard let fingerprint = fingerprint(path: path) else { return .missing }
+        guard let data = FileManager.default.contents(atPath: infoPlistPath(for: path)),
+              let info = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any],
+              let attributes = info["EXAppExtensionAttributes"] as? [String: Any],
+              attributes["EXExtensionPointIdentifier"] as? String == settingsExtensionPoint,
+              let bundleID = info["CFBundleIdentifier"] as? String,
+              !hiddenSettingsPanes.contains(bundleID) else {
+            return .ignored("not a settings pane")
+        }
+        let settings = attributes["SettingsExtensionAttributes"] as? [String: Any]
+        if settings?["allowsXAppleSystemPreferencesURLScheme"] as? Bool == false {
+            return .ignored("pane cannot be opened by URL")
+        }
+        let resources = (path as NSString).appendingPathComponent("Contents/Resources")
+        let localized = localizedInfo(resources: resources, preferences: preferences, development: info["CFBundleDevelopmentRegion"] as? String)
+        // Pane bundle names are internal ("DisplaysExt"); only a display name is shown to users.
+        var names: [String] = []
+        for name in localized.compactMap({ $0["CFBundleDisplayName"] }) + [info["CFBundleDisplayName"] as? String].compactMap({ $0 })
+        where !names.contains(name) {
+            names.append(name)
+        }
+        guard let display = names.first else { return .ignored("pane has no display name") }
+        return .valid(AppRecord(path: path, bundleID: bundleID, displayName: display, names: names, version: nil,
+                                fingerprint: fingerprint, settingsURL: "x-apple.systempreferences:\(bundleID)"))
     }
 
     /// iOS apps installed on Apple silicon: a wrapper folder holding the real bundle.

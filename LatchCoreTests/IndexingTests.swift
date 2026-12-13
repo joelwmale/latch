@@ -26,7 +26,7 @@ final class IndexingTests: XCTestCase {
     }
 
     func startCatalog() {
-        catalog = AppCatalog(roots: [ScanRoot(root.path)], storeURL: storeURL, preferences: ["en"])
+        catalog = AppCatalog(roots: [ScanRoot(root.path)], settingsDirectory: nil, storeURL: storeURL, preferences: ["en"])
         catalog.onChange = { [unowned self] change in
             latest = change.records
             changes.append(change)
@@ -157,6 +157,20 @@ final class IndexingTests: XCTestCase {
         XCTAssertEqual(record.displayName, "Print Centre")
         XCTAssertTrue(record.names.contains("Print Center"))
         XCTAssertFalse(record.names.contains("Druckzentrum"))
+    }
+
+    func testReadsSystemSettingsPanes() throws {
+        let directory = AppCatalog.systemSettingsDirectory
+        guard case .valid(let displays) = AppMetadataReader.read(path: "\(directory)/DisplaysExt.appex", preferences: ["en"]) else {
+            return XCTFail("Displays pane should be readable")
+        }
+        XCTAssertEqual(displays.displayName, "Displays")
+        XCTAssertEqual(displays.settingsURL, "x-apple.systempreferences:com.apple.Displays-Settings.extension")
+        XCTAssertTrue(displays.key.hasPrefix("settings:"))
+
+        guard case .ignored = AppMetadataReader.read(path: "\(directory)/AboutSettingsIntents.appex", preferences: ["en"]) else {
+            return XCTFail("an intents extension is not a pane")
+        }
     }
 
     // MARK: - Latency

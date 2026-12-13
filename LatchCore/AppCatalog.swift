@@ -21,6 +21,9 @@ public final class AppCatalog {
     }
 
     public let roots: [ScanRoot]
+    /// System Settings panes live here. Read during reconcile only: the folder is on the
+    /// sealed system volume and changes only with an OS update.
+    public let settingsDirectory: String?
     public var onChange: ((Change) -> Void)?
 
     private let queue = DispatchQueue(label: "latch.catalog", qos: .userInitiated)
@@ -30,13 +33,18 @@ public final class AppCatalog {
     private var records: [String: AppRecord] = [:]
     private var watcher: FSEventWatcher?
     private var retryAttempts: [String: Int] = [:]
+    private var ignored: [String: BundleFingerprint] = [:]
     private var persistScheduled = false
     private var reconcileTimer: DispatchSourceTimer?
 
     static let retryDelays: [TimeInterval] = [0.02, 0.05, 0.1, 0.2, 0.4, 0.8, 1.6, 3.2, 6.4, 12.8, 30]
 
-    public init(roots: [ScanRoot] = ScanRoot.standard, storeURL: URL?, preferences: [String] = LocalizationPreferences.current, callbackQueue: DispatchQueue = .main) {
+    public static let systemSettingsDirectory = "/System/Library/ExtensionKit/Extensions"
+
+    public init(roots: [ScanRoot] = ScanRoot.standard, settingsDirectory: String? = AppCatalog.systemSettingsDirectory,
+                storeURL: URL?, preferences: [String] = LocalizationPreferences.current, callbackQueue: DispatchQueue = .main) {
         self.roots = roots
+        self.settingsDirectory = settingsDirectory
         self.storeURL = storeURL
         self.preferences = preferences
         self.callbackQueue = callbackQueue
@@ -85,7 +93,12 @@ public final class AppCatalog {
     // MARK: - Queue-confined work
 
     private func reconcileNow(trigger: Trigger) {
-        let found = AppScanner.bundlePaths(in: roots)
+        var found = AppScanner.bundlePaths(in: roots)
+        if let settingsDirectory {
+            found += ((try? FileManager.default.contentsOfDirectory(atPath: settingsDirectory)) ?? [])
+                .filter { $0.hasSuffix(".appex") }
+                .map { (settingsDirectory as NSString).appendingPathComponent($0) }
+        }
         var added = Set<String>(), updated = Set<String>(), removed = Set<String>()
         for path in found {
             apply(path: path, added: &added, updated: &updated, removed: &removed)
@@ -152,16 +165,19 @@ public final class AppCatalog {
 
     private func apply(path: String, added: inout Set<String>, updated: inout Set<String>, removed: inout Set<String>) {
         let existing = records[path]
-        if let existing, let fingerprint = AppMetadataReader.fingerprint(path: path), fingerprint == existing.fingerprint {
+        let fingerprint = AppMetadataReader.fingerprint(path: path)
+        if let fingerprint, fingerprint == existing?.fingerprint ?? ignored[path] {
             return
         }
         switch AppMetadataReader.read(path: path, preferences: preferences) {
         case .valid(let record):
             retryAttempts[path] = nil
+            ignored[path] = nil
             records[path] = record
             if existing == nil { added.insert(path) } else if existing != record { updated.insert(path) }
-        case .missing:
+        case .missing, .ignored:
             retryAttempts[path] = nil
+            ignored[path] = fingerprint
             if existing != nil {
                 records[path] = nil
                 removed.insert(path)
@@ -225,7 +241,7 @@ public final class AppCatalog {
 }
 
 struct PersistedIndex: Codable {
-    static let currentVersion = 1
+    static let currentVersion = 2
     let version: Int
     let records: [AppRecord]
 }
