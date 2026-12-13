@@ -9,6 +9,8 @@ public struct QuickAnswer: Equatable, Sendable {
     }
 
     public let kind: Kind
+    /// What was asked, shown muted before the answer: "1+4", "100.00 USD".
+    public let expression: String?
     public let title: String
     public let detail: String?
     /// What Return copies; nil when there is nothing to copy.
@@ -26,7 +28,7 @@ public final class QuickAnswers {
 
     public func answer(for query: String) -> QuickAnswer? {
         if let value = Calculator.evaluate(query) {
-            return QuickAnswer(kind: .math, title: Calculator.display(value), detail: nil, copyText: Calculator.plain(value))
+            return QuickAnswer(kind: .math, expression: query.trimmingCharacters(in: .whitespaces), title: Calculator.display(value), detail: nil, copyText: Calculator.plain(value))
         }
         return currency(query)
     }
@@ -37,14 +39,15 @@ public final class QuickAnswers {
         guard let parsed = CurrencyParser.parse(query, local: local(), isCurrency: isCurrency) else { return nil }
         rates?.refreshIfStale()
         guard let known, let converted = known.convert(parsed.amount, from: parsed.from, to: parsed.to) else {
-            return QuickAnswer(kind: .ratesUnavailable, title: "Exchange rates unavailable",
+            return QuickAnswer(kind: .ratesUnavailable, expression: nil, title: "Exchange rates unavailable",
                                detail: "Latch downloads them when online", copyText: nil)
         }
         let amount = Self.format(converted, code: parsed.to)
         return QuickAnswer(
             kind: .currency,
+            expression: "\(Self.format(parsed.amount, code: parsed.from)) \(parsed.from.uppercased())",
             title: "\(amount) \(parsed.to.uppercased())",
-            detail: "\(Self.format(parsed.amount, code: parsed.from)) \(parsed.from.uppercased()), rates from \(Self.displayDate(known.date))",
+            detail: "Rates from \(Self.displayDate(known.date))",
             copyText: amount.replacingOccurrences(of: Self.groupingSeparator, with: "")
         )
     }

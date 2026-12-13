@@ -204,15 +204,15 @@ final class Bench {
     /// Opens the panel with a query and keeps it up, printing its frame in screen
     /// coordinates (top-left origin) for `screencapture -R`.
     private func benchHold(query: String, seconds: TimeInterval, down: Int) {
-        controller.show()
+        controller.show(activate: false)
         controller.type(query)
         if down > 0 { controller.model.moveSelection(by: down) }
         after(0.4) {
             let frame = self.controller.panel.frame
             let primaryHeight = NSScreen.screens[0].frame.height
-            self.emit("frame \(Int(frame.minX - 40)),\(Int(primaryHeight - frame.maxY - 40)),\(Int(frame.width + 80)),\(Int(frame.height + 80))")
+            self.emit("frame \(Int(frame.minX - 40)),\(Int(primaryHeight - frame.maxY - 40)),\(Int(frame.width + 80)),\(Int(frame.height + 80)) window \(self.controller.panel.windowNumber)")
             self.after(seconds) {
-                self.controller.hide(restoreFocus: true)
+                self.controller.hide(restoreFocus: false)
                 self.finish()
             }
         }

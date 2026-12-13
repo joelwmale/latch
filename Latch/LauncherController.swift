@@ -185,7 +185,8 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         }
     }
 
-    func show(triggeredAt: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+    /// `activate: false` is for benchmarks and screenshots, which must never take the keyboard.
+    func show(triggeredAt: TimeInterval = ProcessInfo.processInfo.systemUptime, activate: Bool = true) {
         let frontmost = NSWorkspace.shared.frontmostApplication
         previousApp = frontmost?.processIdentifier == ProcessInfo.processInfo.processIdentifier ? previousApp : frontmost
 
@@ -202,8 +203,12 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         panel.alphaValue = 0
         // Alfred-style: Latch becomes the active app while the panel is open, so nothing
         // behind it can take the keyboard, and hands activation back on dismiss.
-        NSApp.activate()
-        panel.makeKeyAndOrderFront(nil)
+        if activate {
+            NSApp.activate()
+            panel.makeKeyAndOrderFront(nil)
+        } else {
+            panel.orderFrontRegardless()
+        }
         panel.makeFirstResponder(field)
         (field.currentEditor() as? NSTextView)?.insertionPointColor = theme.caret
         animateIn(reduceMotion: reduceMotion)

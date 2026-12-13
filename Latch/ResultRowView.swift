@@ -4,7 +4,8 @@ import LatchCore
 final class ResultRowView: NSView {
     static let height: CGFloat = 52
     static let titleFont = NSFont.systemFont(ofSize: 17)
-    static let answerFont = NSFont.monospacedDigitSystemFont(ofSize: 20, weight: .medium)
+    static let answerFont = NSFont.monospacedDigitSystemFont(ofSize: 20, weight: .semibold)
+    static let expressionFont = NSFont.monospacedDigitSystemFont(ofSize: 20, weight: .regular)
 
     var onClick: (() -> Void)?
 
@@ -77,6 +78,7 @@ final class ResultRowView: NSView {
             let record = result.record
             titleLabel.stringValue = record.displayName
             titleLabel.font = Self.titleFont
+            titleLabel.lineBreakMode = .byTruncatingTail
             subtitleLabel.stringValue = record.isSettingsPane ? "System Settings" : (record.path as NSString).abbreviatingWithTildeInPath
             hasSubtitle = true
             glyphLabel.isHidden = true
@@ -95,8 +97,9 @@ final class ResultRowView: NSView {
             setAccessibilityLabel(record.displayName)
         case .answer(let answer):
             representedPath = nil
-            titleLabel.stringValue = answer.title
             titleLabel.font = Self.answerFont
+            // Cut long expressions from the left so the answer always shows.
+            titleLabel.lineBreakMode = .byTruncatingHead
             subtitleLabel.stringValue = answer.detail ?? ""
             hasSubtitle = answer.detail != nil
             glyphLabel.isHidden = true
@@ -110,10 +113,10 @@ final class ResultRowView: NSView {
                 .withSymbolConfiguration(.init(pointSize: 26, weight: .regular))
                 ?? NSImage(systemSymbolName: "equal.circle.fill", accessibilityDescription: nil)
             iconView.contentTintColor = answer.kind == .ratesUnavailable ? Aura.orange : Aura.green
-            setAccessibilityLabel(answer.title)
         case .emoji(let result):
             representedPath = nil
             titleLabel.font = Self.titleFont
+            titleLabel.lineBreakMode = .byTruncatingTail
             let name = result.entry.name
             titleLabel.stringValue = name.prefix(1).uppercased() + name.dropFirst()
             subtitleLabel.stringValue = ""
@@ -127,6 +130,21 @@ final class ResultRowView: NSView {
 
         accessoryLabel.stringValue = selected ? "↩" : (index < 9 ? "⌘\(index + 1)" : "")
         titleLabel.textColor = theme.primaryText
+        if case .answer(let answer) = item {
+            let muted = selected ? theme.selectedSecondaryText : theme.secondaryText
+            let text = NSMutableAttributedString()
+            if let expression = answer.expression {
+                text.append(NSAttributedString(string: expression + " = ",
+                                               attributes: [.font: Self.expressionFont, .foregroundColor: muted]))
+            }
+            text.append(NSAttributedString(string: answer.title,
+                                           attributes: [.font: Self.answerFont, .foregroundColor: theme.primaryText]))
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.lineBreakMode = .byTruncatingHead
+            text.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: text.length))
+            titleLabel.attributedStringValue = text
+            setAccessibilityLabel([answer.expression, answer.title].compactMap { $0 }.joined(separator: " equals "))
+        }
         subtitleLabel.textColor = selected ? theme.selectedSecondaryText : theme.secondaryText
         accessoryLabel.textColor = selected ? theme.selectedAccessoryText : theme.accessoryText
 
