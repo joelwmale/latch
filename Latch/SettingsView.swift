@@ -12,6 +12,13 @@ final class SettingsModel: ObservableObject {
     @Published var launchAtLoginError: String?
     @Published var pasteAccess: Bool
     @Published var webSearches: [WebSearch] = []
+    @Published var widgets: [WidgetConfig] = [] {
+        didSet { scheduleWidgetCommit() }
+    }
+    var onWidgetsChange: (([WidgetConfig]) -> Void)?
+    var onWidgetKeyChange: ((UUID) -> Void)?
+    private var widgetCommit: DispatchWorkItem?
+    private var keyRefresh: [UUID: DispatchWorkItem] = [:]
     @Published var blockedBySpotlight = false
     @Published var accent = Accent.current {
         didSet { UserDefaults.standard.set(accent.rawValue, forKey: Accent.defaultsKey) }
@@ -33,6 +40,38 @@ final class SettingsModel: ObservableObject {
         launchAtLogin = SMAppService.mainApp.status == .enabled
         pasteAccess = AXIsProcessTrusted()
         blockedBySpotlight = shortcut.isBlockedBySpotlight
+    }
+
+    /// Typing a city or URL would otherwise fetch on every keystroke.
+    private func scheduleWidgetCommit() {
+        widgetCommit?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            onWidgetsChange?(widgets)
+        }
+        widgetCommit = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: work)
+    }
+
+    func widgetKey(_ id: UUID) -> String { WidgetSecrets.read(id) ?? "" }
+
+    func setWidgetKey(_ key: String, for id: UUID) {
+        WidgetSecrets.write(key, for: id)
+        objectWillChange.send()
+        keyRefresh[id]?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.onWidgetKeyChange?(id) }
+        keyRefresh[id] = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: work)
+    }
+
+    func addWidget(_ config: WidgetConfig) {
+        guard widgets.count < WidgetConfig.maxCount else { return }
+        widgets.append(config)
+    }
+
+    func removeWidget(_ id: UUID) {
+        WidgetSecrets.delete(id)
+        widgets.removeAll { $0.id == id }
     }
 
     func refreshSpotlightConflict() {
@@ -177,6 +216,23 @@ struct SettingsView: View {
             }
             .onChange(of: model.webSearches) { model.onWebSearchesChange?(model.webSearches) }
 
+            Section("Widgets") {
+                ForEach($model.widgets) { $widget in
+                    WidgetEditor(widget: $widget, model: model)
+                }
+                Menu("Add Widget") {
+                    Button("Weather") { model.addWidget(.weather(city: "")) }
+                    Button("GitHub Activity") { model.addWidget(.gitActivity()) }
+                    Button("Pulsewise") { model.addWidget(.pulsewise()) }
+                    Button("Custom…") { model.addWidget(WidgetConfig(kind: .custom, name: "Custom")) }
+                }
+                .fixedSize()
+                .disabled(model.widgets.count >= WidgetConfig.maxCount)
+                Text("Shown above suggestions when the search is empty, up to \(WidgetConfig.maxCount).")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+
             Section("Emoji") {
                 if model.pasteAccess {
                     LabeledContent("Paste into apps", value: "Allowed")
@@ -297,5 +353,75 @@ struct ShortcutRecorder: NSViewRepresentable {
             onRecordingChange?(false)
             refreshTitle()
         }
+    }
+}
+
+struct WidgetEditor: View {
+    @Binding var widget: WidgetConfig
+    @ObservedObject var model: SettingsModel
+
+    private var key: Binding<String> {
+        Binding(get: { model.widgetKey(widget.id) }, set: { model.setWidgetKey($0, for: widget.id) })
+    }
+
+    var body: some View {
+        switch widget.kind {
+        case .weather:
+            row("Weather") {
+                TextField("City", text: $widget.city, prompt: Text("City"))
+                    .labelsHidden()
+                    .frame(width: 200)
+            }
+        case .gitActivity:
+            row("GitHub activity") {
+                SecureField("Token", text: key, prompt: Text("Token, or your gh login"))
+                    .labelsHidden()
+                    .frame(width: 200)
+            }
+        case .custom:
+            DisclosureGroup {
+                TextField("Name", text: $widget.name)
+                TextField("URL", text: $widget.url, prompt: Text("https://example.com/api/status"))
+                HStack {
+                    TextField("Key header", text: $widget.keyHeader)
+                    TextField("Key prefix", text: $widget.keyPrefix)
+                        .frame(width: 140)
+                }
+                SecureField("API key", text: key)
+                TextField("Value", text: $widget.valueTemplate, prompt: Text("{data.up}/{data.total} up"))
+                TextField("Detail", text: $widget.detailTemplate, prompt: Text("{data.headline}"))
+                HStack {
+                    TextField("Green when", text: $widget.statusTemplate, prompt: Text("{data.down}"))
+                    TextField("equals", text: $widget.okValue, prompt: Text("0"))
+                        .frame(width: 140)
+                }
+                TextField("Opens", text: $widget.openURL, prompt: Text("{data.dashboard_url}"))
+                Stepper("Refresh every \(widget.refreshMinutes) min", value: $widget.refreshMinutes, in: 1...120)
+                Text("{path} reads a JSON value, such as {data.sites.0.name}. {count:data.sites} counts a list, and {count:data.sites[online=true]} counts matching items. The key is kept in your Keychain.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            } label: {
+                HStack {
+                    Text(widget.name.isEmpty ? "Custom" : widget.name)
+                    Spacer()
+                    removeButton
+                }
+            }
+        }
+    }
+
+    private func row(_ title: String, @ViewBuilder field: () -> some View) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            field()
+            removeButton
+        }
+    }
+
+    private var removeButton: some View {
+        Button { model.removeWidget(widget.id) } label: { Image(systemName: "minus.circle") }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Remove \(widget.name)")
     }
 }

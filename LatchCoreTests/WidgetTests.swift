@@ -1,0 +1,100 @@
+import XCTest
+@testable import LatchCore
+
+final class WidgetTests: XCTestCase {
+    private func json(_ text: String) -> Any {
+        try! JSONSerialization.jsonObject(with: Data(text.utf8))
+    }
+
+    func testTemplatesReadPathsAndCounts() {
+        let body = json("""
+        {"data": {"sites_up": 13, "sites_total": 14, "headline": "api down", "ratio": 0.5, "live": true,
+                  "sites": [{"name": "a", "online": true}, {"name": "b", "online": false}, {"name": "c", "online": true}]}}
+        """)
+        XCTAssertEqual(JSONTemplate.render("{data.sites_up}/{data.sites_total} up", json: body), "13/14 up")
+        XCTAssertEqual(JSONTemplate.render("{data.sites.1.name}", json: body), "b")
+        XCTAssertEqual(JSONTemplate.render("{count:data.sites}", json: body), "3")
+        XCTAssertEqual(JSONTemplate.render("{count:data.sites[online=false]}", json: body), "1")
+        XCTAssertEqual(JSONTemplate.render("{data.ratio} {data.live}", json: body), "0.5 true")
+        XCTAssertEqual(JSONTemplate.render("[{data.missing}]", json: body), "[]")
+    }
+
+    func testPulsewisePresetStatus() {
+        let preset = WidgetConfig.pulsewise()
+        let healthy = JSONTemplate.snapshot(for: preset, json: json("""
+        {"data": {"sites_up": 4, "sites_total": 4, "sites_down": 0, "headline": "All systems up", "dashboard_url": "https://pulsewise.app/d"}}
+        """))
+        XCTAssertEqual(healthy.value, "4/4 up")
+        XCTAssertEqual(healthy.status, .ok)
+        XCTAssertEqual(healthy.openURL, "https://pulsewise.app/d")
+
+        let down = JSONTemplate.snapshot(for: preset, json: json("""
+        {"data": {"sites_up": 3, "sites_total": 4, "sites_down": 1, "headline": "api.example.com down"}}
+        """))
+        XCTAssertEqual(down.status, .bad)
+        XCTAssertEqual(down.detail, "api.example.com down")
+        XCTAssertNil(down.openURL)
+    }
+
+    func testWeatherSnapshot() throws {
+        let place = Weather.Place(name: "Brisbane", latitude: -27.47, longitude: 153.03)
+        let snapshot = try XCTUnwrap(Weather.snapshot(from: json("""
+        {"current": {"temperature_2m": 27.6, "weather_code": 2, "is_day": 1},
+         "daily": {"temperature_2m_max": [31.2], "temperature_2m_min": [21.8]}}
+        """), place: place))
+        XCTAssertEqual(snapshot.value, "28°")
+        XCTAssertEqual(snapshot.detail, "Brisbane  H 31° L 22°")
+        XCTAssertEqual(snapshot.symbol, "cloud.sun.fill")
+        XCTAssertEqual(Weather.place(from: json(#"{"results": [{"name": "Brisbane", "latitude": -27.4, "longitude": 153.0}]}"#))?.name, "Brisbane")
+        XCTAssertNil(Weather.place(from: json(#"{"generationtime_ms": 1}"#)), "an unknown city has no results key")
+    }
+
+    func testGitActivitySkipsNoiseAndReadsTheLatest() throws {
+        let now = ISO8601DateFormatter().date(from: "2026-12-13T12:00:00Z")!
+        let events = json("""
+        [
+          {"type": "WatchEvent", "repo": {"name": "joel/x"}, "payload": {}, "created_at": "2026-12-13T11:59:00Z"},
+          {"type": "PullRequestEvent", "repo": {"name": "joel/latch"}, "created_at": "2026-12-13T06:00:00Z",
+           "payload": {"action": "closed", "number": 7, "pull_request": {"merged": true, "title": "Widgets", "number": 7, "html_url": "https://github.com/joel/latch/pull/7"}}},
+          {"type": "PushEvent", "repo": {"name": "joel/latch"}, "created_at": "2026-12-12T06:00:00Z",
+           "payload": {"ref": "refs/heads/master", "head": "abc", "commits": [{"sha": "abc", "message": "fix: thing\\n\\nbody"}]}}
+        ]
+        """)
+        let latest = try XCTUnwrap(GitActivity.snapshot(fromEvents: events, now: now))
+        XCTAssertEqual(latest.value, "Widgets")
+        XCTAssertEqual(latest.detail, "Merged latch #7, 6h ago")
+        XCTAssertEqual(latest.openURL, "https://github.com/joel/latch/pull/7")
+
+        let untitled = try XCTUnwrap(GitActivity.snapshot(fromEvents: json("""
+        [{"type": "PullRequestEvent", "repo": {"name": "joel/frankie"}, "created_at": "2026-12-13T11:00:00Z",
+          "payload": {"action": "opened", "number": 76, "pull_request": {"number": 76}}}]
+        """), now: now))
+        XCTAssertEqual(untitled.value, "Pull request #76")
+        XCTAssertEqual(untitled.openURL, "https://github.com/joel/frankie/pull/76")
+        XCTAssertEqual(untitled.titleSource?.absoluteString, "https://api.github.com/repos/joel/frankie/pulls/76")
+
+        let push = try XCTUnwrap(GitActivity.snapshot(fromEvents: json("""
+        [{"type": "PushEvent", "repo": {"name": "joel/latch"}, "created_at": "2026-12-12T12:00:00Z",
+          "payload": {"ref": "refs/heads/master", "head": "abc", "commits": [{"sha": "abc", "message": "fix: thing\\n\\nbody"}]}}]
+        """), now: now))
+        XCTAssertEqual(push.value, "fix: thing")
+        XCTAssertEqual(push.detail, "latch master, 1d ago")
+        XCTAssertEqual(push.openURL, "https://github.com/joel/latch/commit/abc")
+    }
+
+    func testChangedConfigDropsItsOldSnapshot() {
+        let center = WidgetCenter(directory: nil, session: URLSession(configuration: .ephemeral)) { _ in nil }
+        var config = WidgetConfig.weather(city: "")
+        center.setConfigs([config])
+        config.city = "Paris"
+        center.setConfigs([config])
+        XCTAssertNil(center.snapshots[config.id]?.value.nilIfEmpty, "a new city must not show the old city's weather")
+        XCTAssertEqual(center.configs.count, 1)
+        center.setConfigs(Array(repeating: WidgetConfig.gitActivity(), count: 5))
+        XCTAssertEqual(center.configs.count, WidgetConfig.maxCount)
+    }
+}
+
+private extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
+}

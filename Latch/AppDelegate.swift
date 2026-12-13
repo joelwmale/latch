@@ -7,6 +7,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var usage: UsageStore!
     private var memory: QueryMemory!
     private var rates: RatesStore!
+    private var widgets: WidgetCenter!
+    private var widgetTimer: Timer?
     private var webSearches: WebSearchStore!
     private var aliases: AliasStore!
     private var catalog: AppCatalog!
@@ -29,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         aliases = AliasStore(storeURL: directory.appendingPathComponent("aliases.json"))
         memory = QueryMemory(storeURL: directory.appendingPathComponent("queries.json"))
         rates = RatesStore(storeURL: directory.appendingPathComponent("rates.json"))
+        widgets = WidgetCenter(directory: directory) { WidgetSecrets.secret(for: $0) }
         icons = IconProvider()
 
         let engine = SearchEngine(usage: usage, memory: memory)
@@ -43,6 +46,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         controller = LauncherController(model: model, launcher: AppLauncher(usage: usage), commands: CommandRunner(usage: usage), paster: TextPaster(), usage: usage, icons: icons)
         controller.onOpenSettings = { [weak self] in self?.openSettings() }
+        controller.widgets = widgets
+        widgets.refreshIfStale()
+        widgetTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            self?.widgets.refreshIfStale()
+        }
         activationObserver = ActivationObserver(usage: usage)
 
         catalog = AppCatalog(roots: Bench.roots ?? ScanRoot.standard, storeURL: directory.appendingPathComponent("index.json"))
@@ -111,6 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func didWake() {
         catalog.reconcile()
+        widgets.refreshIfStale()
     }
 
     @discardableResult
@@ -227,6 +236,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.onRequestPasteAccess = {
             TextPaster().requestAccess()
         }
+        settings.widgets = widgets.configs
+        settings.onWidgetsChange = { [weak self] list in self?.widgets.setConfigs(list) }
+        settings.onWidgetKeyChange = { [weak self] id in self?.widgets.refresh(id: id) }
         settings.webSearches = webSearches.searches
         settings.onWebSearchesChange = { [weak self] list in
             self?.webSearches.set(list)

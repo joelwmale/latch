@@ -14,6 +14,15 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
     let model: LauncherModel
     let metrics = LatencyRecorder()
     var onOpenSettings: (() -> Void)?
+    var widgets: WidgetCenter? {
+        didSet {
+            widgets?.onChange = { [weak self] in
+                guard let self, panel.isVisible else { return }
+                render()
+            }
+        }
+    }
+    private let strip = WidgetStripView()
     /// Test hook: overrides the Reduce Motion setting when non-nil.
     var reduceMotionOverride: Bool?
 
@@ -88,6 +97,11 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         fieldBox.wantsLayer = true
         fieldBox.layer?.cornerRadius = 10
         root.addSubview(fieldBox)
+        strip.onOpen = { [weak self] url in
+            self?.hide(restoreFocus: false)
+            NSWorkspace.shared.open(url)
+        }
+        root.addSubview(strip)
 
         field.isBordered = false
         field.drawsBackground = false
@@ -128,14 +142,18 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         applyTheme()
     }
 
+    private var showsWidgets: Bool {
+        model.query.isEmpty && !model.isShowingActions && !(widgets?.configs.isEmpty ?? true)
+    }
+
     private var panelHeight: CGFloat {
         let count = model.items.count
-        let top = Self.inset + Self.fieldBoxHeight
+        var top = Self.inset + Self.fieldBoxHeight
+        if showsWidgets { top += Self.fieldGap + WidgetStripView.height }
         guard count > 0 else { return top + Self.inset }
         return top + Self.fieldGap + CGFloat(count) * ResultRowView.height + Self.inset
     }
 
-    /// Sizes the panel to the results, keeping its top edge where it is.
     /// Activating Latch raises every window it has open, such as Settings left behind another
     /// app. Only the panel should come forward, so those go back, now and once activation lands.
     private func keepBehind(_ windows: [NSWindow]) {
@@ -150,6 +168,7 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         }
     }
 
+    /// Sizes the panel to the results, keeping its top edge where it is.
     private func layoutPanel() {
         var frame = panel.frame
         let height = panelHeight
@@ -169,6 +188,12 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         field.frame = NSRect(x: box.minX + 14, y: box.midY - lineHeight / 2, width: box.width - 28, height: lineHeight)
 
         var y = box.minY - Self.fieldGap
+        strip.isHidden = !showsWidgets
+        if !strip.isHidden {
+            y -= WidgetStripView.height
+            strip.frame = NSRect(x: Self.inset, y: y, width: bounds.width - Self.inset * 2, height: WidgetStripView.height)
+            y -= Self.fieldGap
+        }
         for (index, row) in rows.enumerated() {
             row.isHidden = index >= model.items.count
             guard !row.isHidden else { continue }
@@ -186,6 +211,9 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
             }
             rows[index].configure(item, index: index, selected: index == model.selectedIndex,
                                   armed: model.armedItemID == item.id, running: isRunning, theme: theme, icons: icons)
+        }
+        if showsWidgets, let widgets {
+            strip.update(configs: widgets.configs, snapshots: widgets.snapshots, theme: theme)
         }
         layoutPanel()
         if isPreviewing { QLPreviewPanel.shared().reloadData() }
@@ -255,6 +283,7 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         field.stringValue = ""
         model.setQuery("")
         let screen = ActiveScreen.current()
+        widgets?.refreshIfStale()
         applyTheme()
         let visible = screen.visibleFrame
         let top = visible.maxY - visible.height * 0.2

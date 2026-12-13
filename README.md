@@ -60,7 +60,16 @@ Pasting emoji into other apps needs Accessibility access (System Settings > Priv
 - **The usage boost is capped at 180 points.** That is enough to reorder matches in the same or a neighbouring tier ("pri" across Pritunl and Print Centre, "code" across Codeshot and Visual Studio Code). It cannot lift a fuzzy match over a prefix match, or anything over an exact name. See `Ranking.maxUsageBoost` and the tier constants in `Matcher`.
 - **Query memory** remembers which result you picked for each query and its prefixes (14-day half-life), so after picking Pritunl from `p` a couple of times, `p` opens it. This boost is capped at 150 points, with the same tier limits.
 - Usage, query memory, the index, aliases and icons are stored in `~/Library/Application Support/Latch`. Reset usage in Settings clears both.
-- Search and ranking never use the network. The only request Latch makes is for exchange rates, when you type a conversion and the cached rates are over 12 hours old: one GET of a public file from the [fawazahmed0 currency API](https://github.com/fawazahmed0/exchange-api) (public domain), with no data about you. Offline, it uses the cached rates.
+- Search and ranking never use the network. Besides the widgets you add (below), the only request Latch makes is for exchange rates, when you type a conversion and the cached rates are over 12 hours old: one GET of a public file from the [fawazahmed0 currency API](https://github.com/fawazahmed0/exchange-api) (public domain), with no data about you. Offline, it uses the cached rates.
+
+## Widgets
+
+Up to three tiles above the suggestions while the search is empty (Settings > Widgets). They show cached values and refresh in the background, so they never slow opening the panel. Nothing is fetched until you add one.
+
+- **Weather**: [Open-Meteo](https://open-meteo.com) for the city you set, every 30 minutes. Only the city name and its coordinates are sent.
+- **GitHub activity**: your latest push, opened or merged pull request, or release, every 5 minutes, using a token you paste or your `gh auth login`.
+- **Custom**: any HTTPS JSON endpoint, with an optional key sent in a header you choose. The key is stored in your Keychain. Templates pick what to show: `{data.status}` reads a value, `{count:data.sites}` counts a list, `{count:data.sites[online=true]}` counts matching items. A status template turns the tile's dot green when it renders to the value you give, red otherwise. Clicking a tile opens its link.
+- **Pulsewise**: a custom widget preset for `https://pulsewise.app/api/v1/summary`. Paste your Pulsewise API key.
 
 ## Files
 
