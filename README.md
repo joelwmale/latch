@@ -132,3 +132,19 @@ LATCH_LATENCY_LOG=1 $BIN          # appends real open and keystroke timings to l
 - **Multiple displays.** Only one display was available. The panel opens on the screen holding the frontmost app's front window, falling back to the screen under the pointer (`ActiveScreen`).
 - **Keyboard navigation and focus return with a physical keyboard.** Scripted HID tests showed the panel receiving arrows and Escape. A competing ⌘E hotkey (Tinycast) was taking focus during those runs, after which the panel was changed to activate Latch, Alfred-style. That change has not been re-run with real keys.
 - **Emoji paste into another app,** which needs Accessibility access granted to the built app.
+
+## Releasing
+
+```sh
+make release VERSION=0.2.0            # signed, notarized DMG, appcast and cask in build/release/0.2.0
+make release VERSION=0.2.0 PUBLISH=1  # also creates the GitHub release
+```
+
+A release needs the Developer ID Application certificate, notarization credentials stored as
+`latch-notary` (`xcrun notarytool store-credentials latch-notary --apple-id <id> --team-id FJBJWD9MD8`)
+and the Sparkle signing key in the login keychain (`generate_keys --account latch`). The
+public half of that key is `SPARKLE_PUBLIC_KEY` in `project.yml`; losing the private half means
+existing installs can no longer verify updates.
+
+Installed copies check `releases/latest/download/appcast.xml` once a day and offer the update.
+`build/release/<version>/latch.rb` is the Homebrew cask for a tap repository.
