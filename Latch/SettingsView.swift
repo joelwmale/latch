@@ -71,6 +71,11 @@ final class SettingsModel: ObservableObject {
         widgets.append(config)
     }
 
+    func moveWidget(_ id: UUID, by offset: Int) {
+        guard let index = widgets.firstIndex(where: { $0.id == id }), widgets.indices.contains(index + offset) else { return }
+        widgets.swapAt(index, index + offset)
+    }
+
     func removeWidget(_ id: UUID) {
         WidgetSecrets.delete(id)
         widgets.removeAll { $0.id == id }

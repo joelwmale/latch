@@ -335,6 +335,7 @@ private struct WidgetsPage: View {
             ForEach($model.widgets) { $widget in
                 WidgetCard(widget: $widget, model: model, snapshot: model.widgetSnapshots[widget.id])
             }
+            .animation(.easeOut(duration: 0.2), value: model.widgets.map(\.id))
         }
     }
 }
@@ -450,6 +451,17 @@ private struct WidgetCard: View {
                     .buttonStyle(QuietButtonStyle(compact: true))
                     .accessibilityLabel(expanded ? "Hide details" : "Edit")
                 }
+                if model.widgets.count > 1 {
+                    let index = model.widgets.firstIndex { $0.id == widget.id } ?? 0
+                    HStack(spacing: 2) {
+                        MoveButton(symbol: "chevron.up", label: "Move \(widget.name) left", enabled: index > 0) {
+                            model.moveWidget(widget.id, by: -1)
+                        }
+                        MoveButton(symbol: "chevron.down", label: "Move \(widget.name) right", enabled: index < model.widgets.count - 1) {
+                            model.moveWidget(widget.id, by: 1)
+                        }
+                    }
+                }
                 RemoveButton(label: "Remove \(widget.name)") { model.removeWidget(widget.id) }
             }
             switch widget.kind {
@@ -483,11 +495,11 @@ private struct WidgetCard: View {
                         .fill(snapshot.status == .ok ? Palette.green : snapshot.status == .warn ? Palette.orange : Palette.red)
                         .frame(width: 7, height: 7)
                 }
-                Text(snapshot.value)
+                Text(snapshot.value.count > 28 ? snapshot.value.prefix(27) + "…" : snapshot.value)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Palette.text.opacity(0.85))
                     .lineLimit(1)
-                    .frame(maxWidth: 180, alignment: .trailing)
+                    .fixedSize()
             }
         }
     }
@@ -741,6 +753,26 @@ private struct AuraSecureField: View {
             .frame(height: 28)
             .background(RoundedRectangle(cornerRadius: 7).fill(Palette.field))
             .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Palette.stroke, lineWidth: 1))
+    }
+}
+
+private struct MoveButton: View {
+    let symbol: String
+    let label: String
+    let enabled: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 10, weight: .semibold))
+                .frame(width: 22, height: 22)
+                .foregroundStyle(Palette.muted.opacity(enabled ? 1 : 0.35))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityLabel(label)
     }
 }
 
