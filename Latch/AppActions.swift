@@ -13,7 +13,7 @@ final class AppLauncher {
         self.usage = usage
     }
 
-    func open(_ record: AppRecord) {
+    func open(_ record: AppRecord, onFailure: @escaping () -> Void = {}) {
         // The activation this launch causes may arrive before the completion handler.
         usage.suppressActivations(of: record.key, for: 10)
         let configuration = NSWorkspace.OpenConfiguration()
@@ -23,6 +23,7 @@ final class AppLauncher {
                 if let error {
                     log.error("Could not open \(record.path, privacy: .public): \(error.localizedDescription, privacy: .public)")
                     NSSound.beep()
+                    onFailure()
                     return
                 }
                 usage.record(.launcherLaunch, key: record.key, path: record.path)

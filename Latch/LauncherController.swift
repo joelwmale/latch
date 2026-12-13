@@ -289,8 +289,11 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         }
         switch model.items[index] {
         case .app(let result):
+            let previous = previousApp
             hide(restoreFocus: false)
-            launcher.open(result.record)
+            launcher.open(result.record) {
+                previous?.activate()
+            }
         case .emoji(let result):
             let target = previousApp
             hide(restoreFocus: true)

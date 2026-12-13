@@ -1,0 +1,98 @@
+# Latch
+
+A keyboard launcher for macOS. It ranks apps by text relevance plus a bounded boost from the apps you actually use, and it pastes emoji (`:heart`).
+
+## Build and run
+
+Requires Xcode 16 or later and macOS 14 or later. No third-party dependencies.
+
+```sh
+open Latch.xcodeproj          # scheme "Latch", Run
+# or
+xcodebuild -project Latch.xcodeproj -scheme Latch -configuration Release -derivedDataPath build/dd build
+open build/dd/Build/Products/Release/Latch.app
+```
+
+`project.yml` is the source of truth for the project file. After adding or removing files, run `xcodegen generate`.
+
+Tests:
+
+```sh
+xcodebuild -project Latch.xcodeproj -scheme Latch -derivedDataPath build/dd test
+```
+
+Latch runs as a menu bar agent and has no Dock icon. The default shortcut is ⌘E. A second app that registers the same shortcut steals focus from the panel, so change one of them. Settings are under the menu bar icon or ⌘, while the panel is open.
+
+## Use
+
+| Key | Action |
+|---|---|
+| ⌘E | Open or close the panel |
+| ↑ ↓ | Move the selection |
+| ↩ | Open the selected app, or paste the selected emoji |
+| ⌘1-⌘9 | Open that row |
+| ⎋ | Close and return focus to the previous app |
+| `:` + text | Search emoji |
+
+Pasting emoji into other apps needs Accessibility access (System Settings > Privacy & Security > Accessibility). Without it the emoji is copied to the clipboard. A debug build is re-signed on every build, so macOS may ask again after rebuilding.
+
+## How ranking works
+
+- **Text relevance** comes in tiers: exact name or alias, prefix, word prefix ("code" in Visual Studio Code), acronym ("vsc"), substring, then fuzzy. Matching ignores case, diacritics and width, and covers localized names (for example "Print Centre" in en-AU), bundle names, file names and your aliases.
+- **Usage** is a decayed count per app with a 7-day half-life. A launch from Latch counts 1, and switching to an app any other way counts 0.5. A launch and the activation it causes count once, and repeated switching within 10 minutes counts once.
+- **The usage boost is capped at 180 points.** That is enough to reorder matches in the same or a neighbouring tier ("pri" across Pritunl and Print Centre, "code" across Codeshot and Visual Studio Code). It cannot lift a fuzzy match over a prefix match, or anything over an exact name. See `Ranking.maxUsageBoost` and the tier constants in `Matcher`.
+- Usage, the index, aliases and icons are stored in `~/Library/Application Support/Latch`. Reset usage in Settings. Nothing goes over the network.
+
+## Indexing
+
+The index covers `/Applications`, `/System/Applications`, `~/Applications` and `/System/Library/CoreServices/Applications`, including nested folders up to 4 levels deep.
+
+- Apps are keyed by bundle ID, so moves, renames and updates keep their history.
+- Duplicate installs are all listed with their path, and the copy used last ranks first.
+- At startup the persisted index is shown first, then reconciled against disk (one `stat` per bundle).
+- FSEvents updates affected bundles incrementally. Dropped-event flags and waking from sleep trigger a full reconcile.
+- Bundles still being copied (no executable yet, or Finder's 1984 copy marker) are retried with backoff.
+
+## Measured latency
+
+Apple M3 Pro, 36 GB RAM, macOS 27.2, Release build, single built-in display, other apps running. All figures are p95 unless noted.
+
+| Path | Target | Measured | Method |
+|---|---|---|---|
+| Shortcut to focused, interactive panel | < 100 ms | **25.7 ms** (n=40, real ⌘E) / 16.9 ms (n=60, scripted) | Key event timestamp to panel key, field focused, first frame flushed |
+| Keystroke to updated results (Latch's own handling) | < 20 ms | **2.3 ms** (n=6) / 2.0 ms (n=225, scripted) | Text change received to rows drawn |
+| Ranking only, 156 real + 1,500 synthetic apps | < 20 ms | 13.7 ms (Debug, unoptimized) | `SearchLatencyTests` |
+| Emoji ranking, 1,923 emoji | < 20 ms | 10.5 ms (Debug) | `SearchLatencyTests` |
+| Install to visible, panel open with query typed | < 100 ms | **18.7 ms** (n=30) | Atomic rename into watched folder, in the running app |
+| Install to visible, panel opened and query typed right after | < 100 ms | **43.3 ms** (n=30, max 91.9) | Same |
+| Install to FSEvents callback | - | 11.2 ms (n=30) | Watcher delay on its own |
+| Install to indexed (unit test) | - | 9.5 ms (n=40) | `IndexingTests.testInstallLatency` |
+
+Keystroke latency measured from the key event's own timestamp was p95 48-67 ms with System Events keystrokes. Latch spends about 2 ms of that, and the rest is how System Events delivers synthetic keys. It has not been measured with a physical keyboard.
+
+Benchmarks run the real panel code from launch arguments. Set `LATCH_STORAGE_DIR` so they never touch real history:
+
+```sh
+BIN=build/dd/Build/Products/Release/Latch.app/Contents/MacOS/Latch
+LATCH_STORAGE_DIR=/tmp/latch-bench $BIN --bench open 60
+LATCH_STORAGE_DIR=/tmp/latch-bench $BIN --bench typing
+LATCH_STORAGE_DIR=/tmp/latch-bench LATCH_ROOTS=/tmp/apps $BIN --bench install /tmp/staging 30
+LATCH_STORAGE_DIR=/tmp/latch-bench LATCH_ROOTS=/tmp/apps $BIN --bench select prit 5
+LATCH_STORAGE_DIR=/tmp/latch-bench $BIN --bench query prit "Print Centre" ":heart"
+LATCH_LATENCY_LOG=1 $BIN          # appends real open and keystroke timings to latency.log
+```
+
+`Tools/make_fixture_app.sh` builds launchable fixture apps for `select`.
+
+## Verified
+
+- `prit` puts Pritunl first after 5 real launches through the panel, after an established Print Centre habit, and after a restart. `pri` flips from Print Centre to Pritunl as the habit changes. `Print Centre` and `print c` still put Print Centre first. Checked end to end with fixture apps, and in `RankingTests`.
+- Launches through Latch count once (5 launches, 0 extra activations). Opening an app another way counts as an activation.
+- A new app appears on an already active query without retyping. Rename, move, update, folder rename, delete, copy-in-progress and changes made while Latch was not running all leave the index correct (`IndexingTests`).
+- Reduce Motion removes the slide and keeps a short fade. The field is key on the first frame either way. Increase Contrast and Reduce Transparency switch to an opaque surface with stronger borders and text.
+
+## Not verified
+
+- **Multiple displays.** Only one display was available. The panel opens on the screen holding the frontmost app's front window, falling back to the screen under the pointer (`ActiveScreen`).
+- **Keyboard navigation and focus return with a physical keyboard.** Scripted HID tests showed the panel receiving arrows and Escape. A competing ⌘E hotkey (Tinycast) was taking focus during those runs, after which the panel was changed to activate Latch, Alfred-style. That change has not been re-run with real keys.
+- **Emoji paste into another app,** which needs Accessibility access granted to the built app.
