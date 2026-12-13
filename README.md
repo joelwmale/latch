@@ -68,7 +68,7 @@ Up to three tiles above the suggestions while the search is empty (Settings > Wi
 
 - **Weather**: [Open-Meteo](https://open-meteo.com) for the city you set, every 30 minutes. Only the city name and its coordinates are sent.
 - **GitHub activity**: your latest push, opened or merged pull request, or release, every 5 minutes, using a token you paste or your `gh auth login`.
-- **Custom**: any HTTPS JSON endpoint, with an optional key sent in a header you choose. The key is stored in your Keychain. Templates pick what to show: `{data.status}` reads a value, `{count:data.sites}` counts a list, `{count:data.sites[online=true]}` counts matching items. A status template turns the tile's dot green when it renders to the value you give, red otherwise. Clicking a tile opens its link.
+- **Custom**: any HTTPS JSON endpoint, with an optional key sent in a header you choose. The key is stored in your Keychain. Templates pick what to show: `{data.status}` reads a value, `{count:data.sites}` counts a list, `{count:data.sites[online=true]}` counts matching items. A status template turns the tile's dot green or amber when it renders to the values you give, red otherwise. Clicking a tile opens its link.
 - **Pulsewise**: a custom widget preset for `https://pulsewise.app/api/v1/summary`. Paste your Pulsewise API key.
 
 ## Files
@@ -77,7 +77,7 @@ Typing 3 or more letters also searches Spotlight's index of your home folder by 
 
 Lock Screen has no public API: with Accessibility access Latch sends the system's ⌃⌘Q shortcut, otherwise it sleeps the displays. Restart, shut down and log out are Apple events to loginwindow, so apps can still cancel them. Empty Trash asks Finder and Toggle Dark Mode asks System Events; macOS asks you to allow each the first time.
 
-Settings also has the shortcut, a compact panel width and an accent colour. Running apps show a dot under their icon.
+Settings also has the shortcut, a compact panel width and an accent colour.
 
 ## Indexing
 

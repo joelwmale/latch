@@ -22,18 +22,27 @@ final class WidgetTests: XCTestCase {
     func testPulsewisePresetStatus() {
         let preset = WidgetConfig.pulsewise()
         let healthy = JSONTemplate.snapshot(for: preset, json: json("""
-        {"data": {"sites_up": 4, "sites_total": 4, "sites_down": 0, "headline": "All systems up", "dashboard_url": "https://pulsewise.app/d"}}
+        {"data": {"state": "ok", "value": "14/14 up", "headline": "All up, 210 ms average", "dashboard_url": "https://pulsewise.app/d"}}
         """))
-        XCTAssertEqual(healthy.value, "4/4 up")
+        XCTAssertEqual(healthy.value, "14/14 up")
         XCTAssertEqual(healthy.status, .ok)
         XCTAssertEqual(healthy.openURL, "https://pulsewise.app/d")
 
-        let down = JSONTemplate.snapshot(for: preset, json: json("""
-        {"data": {"sites_up": 3, "sites_total": 4, "sites_down": 1, "headline": "api.example.com down"}}
+        let slow = JSONTemplate.snapshot(for: preset, json: json("""
+        {"data": {"state": "warning", "value": "820 ms", "headline": "api.example.com response time up 40%"}}
         """))
-        XCTAssertEqual(down.status, .bad)
-        XCTAssertEqual(down.detail, "api.example.com down")
-        XCTAssertNil(down.openURL)
+        XCTAssertEqual(slow.status, .warn)
+        XCTAssertEqual(slow.detail, "api.example.com response time up 40%")
+        XCTAssertNil(slow.openURL)
+
+        XCTAssertEqual(JSONTemplate.snapshot(for: preset, json: json(#"{"data": {"state": "down"}}"#)).status, .bad)
+    }
+
+    func testOlderConfigFilesStillLoad() throws {
+        let old = #"[{"id":"11111111-1111-1111-1111-111111111111","kind":"custom","name":"X","url":"https://a.b","okValue":"0"}]"#
+        let configs = try JSONDecoder().decode([WidgetConfig].self, from: Data(old.utf8))
+        XCTAssertEqual(configs.first?.warnValue, "")
+        XCTAssertEqual(configs.first?.keyHeader, "Authorization")
     }
 
     func testWeatherSnapshot() throws {

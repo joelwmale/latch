@@ -48,6 +48,8 @@ public final class SearchEngine {
     private(set) var prepared: [Prepared] = []
     private var namesCache: [String: (BundleFingerprint, [NormalizedText])] = [:]
     private var aliases: [Alias] = []
+    /// Bundle IDs left out of the empty-query suggestions; still found by typing.
+    public var hiddenFromSuggestions: Set<String> = []
 
     public init(usage: UsageStore, memory: QueryMemory? = nil) {
         self.usage = usage
@@ -116,7 +118,10 @@ public final class SearchEngine {
     /// Most used apps, for an empty query.
     public func recent(limit: Int = 9) -> [AppResult] {
         let byKey = Dictionary(grouping: prepared.map(\.record), by: \.key)
-        let keys = usage.topKeys(limit: limit) { byKey[$0] != nil }
+        let keys = usage.topKeys(limit: limit) { key in
+            guard let candidates = byKey[key] else { return false }
+            return !candidates.contains { $0.bundleID.map(hiddenFromSuggestions.contains) ?? false }
+        }
         return keys.compactMap { key -> AppResult? in
             guard let candidates = byKey[key] else { return nil }
             let lastPath = usage.lastPath(for: key)

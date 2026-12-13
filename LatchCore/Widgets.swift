@@ -17,9 +17,11 @@ public struct WidgetConfig: Codable, Identifiable, Equatable, Sendable {
     /// Custom: templates over the JSON, such as "{data.sites_up}/{data.sites_total} up".
     public var valueTemplate = ""
     public var detailTemplate = ""
-    /// Custom: green when this template renders to `okValue`, red otherwise; blank for no dot.
+    /// Custom: green when this template renders to `okValue`, amber for `warnValue`, red
+    /// otherwise; blank for no dot.
     public var statusTemplate = ""
     public var okValue = ""
+    public var warnValue = ""
     /// Custom: opened on click. May use templates too.
     public var openURL = ""
     public var refreshMinutes = 5
@@ -31,6 +33,26 @@ public struct WidgetConfig: Codable, Identifiable, Equatable, Sendable {
     }
 
     public static let maxCount = 3
+
+    /// Fields added later decode to their defaults, so older widgets.json files still load.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func get<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T { (try? c.decode(T.self, forKey: key)) ?? fallback }
+        id = get(.id, UUID())
+        kind = try c.decode(Kind.self, forKey: .kind)
+        name = get(.name, "")
+        city = get(.city, "")
+        url = get(.url, "")
+        keyHeader = get(.keyHeader, "Authorization")
+        keyPrefix = get(.keyPrefix, "Bearer ")
+        valueTemplate = get(.valueTemplate, "")
+        detailTemplate = get(.detailTemplate, "")
+        statusTemplate = get(.statusTemplate, "")
+        okValue = get(.okValue, "")
+        warnValue = get(.warnValue, "")
+        openURL = get(.openURL, "")
+        refreshMinutes = get(.refreshMinutes, 5)
+    }
 
     public static func weather(city: String) -> WidgetConfig {
         var config = WidgetConfig(kind: .weather, name: "Weather")
@@ -46,10 +68,11 @@ public struct WidgetConfig: Codable, Identifiable, Equatable, Sendable {
     public static func pulsewise() -> WidgetConfig {
         var config = WidgetConfig(kind: .custom, name: "Pulsewise")
         config.url = "https://pulsewise.app/api/v1/summary"
-        config.valueTemplate = "{data.sites_up}/{data.sites_total} up"
+        config.valueTemplate = "{data.value}"
         config.detailTemplate = "{data.headline}"
-        config.statusTemplate = "{data.sites_down}"
-        config.okValue = "0"
+        config.statusTemplate = "{data.state}"
+        config.okValue = "ok"
+        config.warnValue = "warning"
         config.openURL = "{data.dashboard_url}"
         config.refreshMinutes = 2
         return config
@@ -57,7 +80,7 @@ public struct WidgetConfig: Codable, Identifiable, Equatable, Sendable {
 }
 
 public struct WidgetSnapshot: Codable, Equatable, Sendable {
-    public enum Status: String, Codable, Sendable { case ok, bad, none }
+    public enum Status: String, Codable, Sendable { case ok, warn, bad, none }
 
     public var value: String
     public var detail: String
@@ -143,7 +166,8 @@ public enum JSONTemplate {
     public static func snapshot(for config: WidgetConfig, json: Any, now: Date = Date()) -> WidgetSnapshot {
         var status = WidgetSnapshot.Status.none
         if !config.statusTemplate.isEmpty {
-            status = render(config.statusTemplate, json: json) == config.okValue ? .ok : .bad
+            let rendered = render(config.statusTemplate, json: json)
+            status = rendered == config.okValue ? .ok : (!config.warnValue.isEmpty && rendered == config.warnValue ? .warn : .bad)
         }
         let open = render(config.openURL, json: json)
         return WidgetSnapshot(value: render(config.valueTemplate, json: json),

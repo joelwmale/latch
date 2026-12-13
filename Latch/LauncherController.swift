@@ -203,14 +203,9 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
     }
 
     private func render() {
-        let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
         for (index, item) in model.items.enumerated() where index < rows.count {
-            var isRunning = false
-            if case .app(let result) = item, !result.record.isSettingsPane, let bundleID = result.record.bundleID {
-                isRunning = running.contains(bundleID)
-            }
             rows[index].configure(item, index: index, selected: index == model.selectedIndex,
-                                  armed: model.armedItemID == item.id, running: isRunning, theme: theme, icons: icons)
+                                  armed: model.armedItemID == item.id, theme: theme, icons: icons)
         }
         if showsWidgets, let widgets {
             strip.update(configs: widgets.configs, snapshots: widgets.snapshots, theme: theme)

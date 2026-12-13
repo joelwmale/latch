@@ -35,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         icons = IconProvider()
 
         let engine = SearchEngine(usage: usage, memory: memory)
+        engine.hiddenFromSuggestions = Set([Bundle.main.bundleIdentifier].compactMap { $0 })
         engine.update(aliases: aliases.aliases)
         let emoji = Bundle.main.url(forResource: "emoji", withExtension: "json")
             .flatMap { try? EmojiIndex(contentsOf: $0, usage: usage, memory: memory) }

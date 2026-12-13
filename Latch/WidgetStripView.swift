@@ -96,6 +96,7 @@ final class WidgetTileView: NSView {
         CATransaction.setDisableActions(true)
         switch snapshot?.status ?? .none {
         case .ok: statusDot.backgroundColor = Aura.green.cgColor
+        case .warn: statusDot.backgroundColor = Aura.orange.cgColor
         case .bad: statusDot.backgroundColor = Aura.red.cgColor
         case .none: statusDot.backgroundColor = nil
         }

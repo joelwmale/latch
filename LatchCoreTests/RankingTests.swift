@@ -175,6 +175,15 @@ final class RankingTests: XCTestCase {
         XCTAssertEqual(engine.search("").map(\.record.displayName), ["Terminal", "Slack"])
     }
 
+    func testHiddenAppsAreLeftOutOfSuggestionsOnly() throws {
+        launch("Slack", times: 3)
+        launch("Terminal", times: 6)
+        let terminal = try XCTUnwrap(engine.records.first { $0.displayName == "Terminal" })
+        engine.hiddenFromSuggestions = [try XCTUnwrap(terminal.bundleID)]
+        XCTAssertEqual(engine.search("").map(\.record.displayName), ["Slack"])
+        XCTAssertEqual(names("term").first, "Terminal", "still found by typing")
+    }
+
     func testDuplicateInstallsPreferTheCopyLastUsed() {
         let a = Fixtures.record("Xcode", bundleID: "com.apple.dt.Xcode", path: "/Applications/Xcode.app")
         let b = Fixtures.record("Xcode", bundleID: "com.apple.dt.Xcode", path: "/Applications/Beta/Xcode.app")

@@ -15,8 +15,6 @@ final class ResultRowView: NSView {
     private let subtitleLabel = NSTextField(labelWithString: "")
     private let accessoryLabel = NSTextField(labelWithString: "")
     private let selection = CALayer()
-    /// Under the icon of a running app, as in the Dock.
-    private let runningDot = CALayer()
     private var representedPath: String?
     private var hasSubtitle = true
 
@@ -25,7 +23,6 @@ final class ResultRowView: NSView {
         wantsLayer = true
         layer?.addSublayer(selection)
         selection.cornerRadius = 8
-        runningDot.cornerRadius = 2
 
         iconView.imageScaling = .scaleProportionallyUpOrDown
         glyphLabel.font = .systemFont(ofSize: 28)
@@ -39,7 +36,6 @@ final class ResultRowView: NSView {
         for view in [iconView, glyphLabel, titleLabel, subtitleLabel, accessoryLabel] {
             addSubview(view)
         }
-        layer?.addSublayer(runningDot)
         setAccessibilityRole(.row)
     }
 
@@ -53,7 +49,6 @@ final class ResultRowView: NSView {
         let iconSize = IconProvider.pointSize
         let iconX: CGFloat = 10
         let iconFrame = NSRect(x: iconX, y: (bounds.height - iconSize) / 2, width: iconSize, height: iconSize)
-        runningDot.frame = NSRect(x: iconFrame.midX - 2, y: iconFrame.minY - 6, width: 4, height: 4)
         CATransaction.commit()
 
         iconView.frame = iconFrame
@@ -77,13 +72,7 @@ final class ResultRowView: NSView {
         }
     }
 
-    func configure(_ item: LauncherItem, index: Int, selected: Bool, armed: Bool, running: Bool = false,
-                   theme: Theme, icons: IconProvider) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        runningDot.isHidden = !running
-        runningDot.backgroundColor = Aura.white.withAlphaComponent(selected ? 0.8 : 0.5).cgColor
-        CATransaction.commit()
+    func configure(_ item: LauncherItem, index: Int, selected: Bool, armed: Bool, theme: Theme, icons: IconProvider) {
         titleLabel.font = Self.titleFont
         titleLabel.lineBreakMode = .byTruncatingTail
         titleLabel.textColor = theme.primaryText

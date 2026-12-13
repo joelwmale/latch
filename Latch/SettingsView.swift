@@ -390,10 +390,10 @@ struct WidgetEditor: View {
                 SecureField("API key", text: key)
                 TextField("Value", text: $widget.valueTemplate, prompt: Text("{data.up}/{data.total} up"))
                 TextField("Detail", text: $widget.detailTemplate, prompt: Text("{data.headline}"))
+                TextField("Status", text: $widget.statusTemplate, prompt: Text("{data.state}"))
                 HStack {
-                    TextField("Green when", text: $widget.statusTemplate, prompt: Text("{data.down}"))
-                    TextField("equals", text: $widget.okValue, prompt: Text("0"))
-                        .frame(width: 140)
+                    TextField("Green when", text: $widget.okValue, prompt: Text("ok"))
+                    TextField("Amber when", text: $widget.warnValue, prompt: Text("warning"))
                 }
                 TextField("Opens", text: $widget.openURL, prompt: Text("{data.dashboard_url}"))
                 Stepper("Refresh every \(widget.refreshMinutes) min", value: $widget.refreshMinutes, in: 1...120)
