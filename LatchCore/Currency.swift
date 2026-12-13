@@ -47,7 +47,21 @@ public enum CurrencyParser {
 
     /// "100 usd to aud", "100usd aud", "€20 in usd", "(40+2) gbp", "$5 to eur".
     /// `isCurrency` decides which words are currency codes.
-    public static func parse(_ text: String, local: String = localCurrency, isCurrency: (String) -> Bool) -> CurrencyQuery? {
+    /// Most-used currencies, for completing a partly typed code.
+    static let popular = ["usd", "eur", "gbp", "jpy", "aud", "cad", "nzd", "chf", "cny", "hkd", "sgd", "inr", "krw", "sek", "nok", "mxn", "brl", "zar"]
+
+    /// The currency a partly typed last word most likely means: "au" -> "aud". Prefers the
+    /// local currency, then popular ones. Two letters at least, so ordinary words stay words.
+    public static func complete(_ partial: String, local: String, codes: [String]) -> String? {
+        guard partial.count == 2, partial.allSatisfy(\.isLetter) else { return nil }
+        let candidates = codes.filter { $0.count == 3 && $0.hasPrefix(partial) && $0.allSatisfy(\.isLetter) }
+        guard !candidates.isEmpty else { return nil }
+        if candidates.contains(local) { return local }
+        return popular.first(where: candidates.contains) ?? candidates.min()
+    }
+
+    public static func parse(_ text: String, local: String = localCurrency, isCurrency: (String) -> Bool,
+                             codes: [String] = []) -> CurrencyQuery? {
         var input = text.trimmingCharacters(in: .whitespaces).lowercased()
         var symbolCurrency: String?
         if let first = input.first, let code = first == "$" ? dollarCurrency(local: local) : symbols[first] {
@@ -65,6 +79,10 @@ public enum CurrencyParser {
 
         var words = rest.split(whereSeparator: { $0.isWhitespace }).map(String.init)
         words.removeAll { connectors.contains($0) }
+        if let last = words.last, !isCurrency(last), words.count + (symbolCurrency == nil ? 0 : 1) >= 2,
+           let completed = complete(last, local: local, codes: codes) {
+            words[words.count - 1] = completed
+        }
         guard words.allSatisfy(isCurrency) else { return nil }
 
         switch (symbolCurrency, words.count) {

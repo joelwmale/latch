@@ -36,7 +36,8 @@ public final class QuickAnswers {
     private func currency(_ query: String) -> QuickAnswer? {
         let known = rates?.rates
         let isCurrency: (String) -> Bool = { word in known?.knows(word) ?? CurrencyParser.looksLikeCurrency(word) }
-        guard let parsed = CurrencyParser.parse(query, local: local(), isCurrency: isCurrency) else { return nil }
+        let codes = known.map { Array($0.perUSD.keys) } ?? Locale.commonISOCurrencyCodes.map { $0.lowercased() }
+        guard let parsed = CurrencyParser.parse(query, local: local(), isCurrency: isCurrency, codes: codes) else { return nil }
         rates?.refreshIfStale()
         guard let known, let converted = known.convert(parsed.amount, from: parsed.from, to: parsed.to) else {
             return QuickAnswer(kind: .ratesUnavailable, expression: nil, title: "Exchange rates unavailable",

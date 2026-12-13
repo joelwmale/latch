@@ -64,6 +64,21 @@ final class QuickAnswerTests: XCTestCase {
         XCTAssertNil(parse("1 + 4"))
     }
 
+    func testPartlyTypedTargetCompletes() {
+        let codes = ["usd", "aud", "eur", "gbp", "afn", "ars", "awg", "btc"]
+        func parse(_ text: String) -> CurrencyQuery? {
+            CurrencyParser.parse(text, local: "aud", isCurrency: { codes.contains($0) }, codes: codes)
+        }
+        XCTAssertEqual(parse("10 usd to au"), CurrencyQuery(amount: 10, from: "usd", to: "aud"))
+        XCTAssertEqual(parse("10 aud to us"), CurrencyQuery(amount: 10, from: "aud", to: "usd"))
+        XCTAssertEqual(parse("10 usd to a"), nil, "one letter is too little")
+        XCTAssertEqual(parse("10 usd to ar"), CurrencyQuery(amount: 10, from: "usd", to: "ars"))
+        XCTAssertEqual(parse("€5 to gb"), CurrencyQuery(amount: 5, from: "eur", to: "gbp"))
+        XCTAssertNil(parse("10 au"), "a lone partial word is not a conversion")
+        XCTAssertNil(parse("10 usd to apps"))
+        XCTAssertEqual(CurrencyParser.complete("eu", local: "aud", codes: ["eur", "eux"]), "eur", "popular first")
+    }
+
     func testConversion() throws {
         XCTAssertEqual(try XCTUnwrap(rates.convert(100, from: "usd", to: "aud")), 150, accuracy: 1e-9)
         XCTAssertEqual(try XCTUnwrap(rates.convert(90, from: "eur", to: "gbp")), 80, accuracy: 1e-9)
