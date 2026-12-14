@@ -569,10 +569,12 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
 }
 
 enum ActiveScreen {
-    /// The screen holding the frontmost app's front window, else the one under the pointer.
-    /// Window bounds and owner are readable without Screen Recording permission.
+    static let followsWindowKey = "panelFollowsActiveWindow"
+
+    /// The screen under the pointer, or with the setting on, the one holding the frontmost
+    /// app's front window. Window bounds and owner are readable without Screen Recording permission.
     static func current() -> NSScreen {
-        if let screen = screenOfFrontmostWindow() { return screen }
+        if UserDefaults.standard.bool(forKey: followsWindowKey), let screen = screenOfFrontmostWindow() { return screen }
         let mouse = NSEvent.mouseLocation
         return NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main ?? NSScreen.screens[0]
     }

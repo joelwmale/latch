@@ -12,7 +12,7 @@ It also opens System Settings panes, pastes emoji, calculates, and converts curr
 
 Download the DMG from [Releases](https://github.com/joelwmale/latch/releases/latest), open it and drag Latch to Applications. Requires macOS 14 or later.
 
-Latch runs in the menu bar and checks for updates once a day. The first launch walks through the shortcut, Accessibility access and launch at login.
+The panel opens on the screen with the mouse, or on the screen with the active window if you choose that in Settings. Latch runs in the menu bar and checks for updates once a day. The first launch walks through the shortcut, Accessibility access and launch at login.
 
 The default shortcut is ⌘Space, which Spotlight also uses. Turn off "Show Spotlight search" in System Settings > Keyboard > Keyboard Shortcuts > Spotlight, or pick another shortcut in Latch's Settings.
 

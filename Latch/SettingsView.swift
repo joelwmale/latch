@@ -28,6 +28,9 @@ final class SettingsModel: ObservableObject {
     @Published var compact = UserDefaults.standard.bool(forKey: LauncherController.compactKey) {
         didSet { UserDefaults.standard.set(compact, forKey: LauncherController.compactKey) }
     }
+    @Published var followsActiveWindow = UserDefaults.standard.bool(forKey: ActiveScreen.followsWindowKey) {
+        didSet { UserDefaults.standard.set(followsActiveWindow, forKey: ActiveScreen.followsWindowKey) }
+    }
 
     var onShortcutChange: ((Shortcut) -> Bool)?
     var onRecordingChange: ((Bool) -> Void)?

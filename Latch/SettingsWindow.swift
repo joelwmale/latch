@@ -208,6 +208,11 @@ private struct GeneralPage: View {
                               accent: Color(model.accent.color))
                 }
                 RowDivider()
+                CardRow("Show on") {
+                    Segmented(options: [(false, "Mouse screen"), (true, "Active window")], selection: $model.followsActiveWindow,
+                              accent: Color(model.accent.color))
+                }
+                RowDivider()
                 CardRow("Accent") {
                     HStack(spacing: 10) {
                         ForEach(Accent.allCases) { accent in
