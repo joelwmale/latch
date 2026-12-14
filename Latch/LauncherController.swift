@@ -37,6 +37,10 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
     private let field = NSTextField()
     private let fieldBox = NSView()
     private var rows: [ResultRowView] = []
+    /// Height the panel may grow to below its top edge before rows are cut off.
+    private var availableHeight: CGFloat = 10_000
+    /// First item shown when there are more results than fit; follows the selection.
+    private var firstVisibleItem = 0
     private var theme = Theme.current
     private var previousApp: NSRunningApplication?
     private var pendingKeystrokeStart: TimeInterval?
@@ -117,7 +121,10 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
 
         for index in 0..<LauncherModel.maxItems {
             let row = ResultRowView()
-            row.onClick = { [weak self] in self?.activate(index: index) }
+            row.onClick = { [weak self] in
+                guard let self else { return }
+                activate(index: firstVisibleItem + index)
+            }
             row.isHidden = true
             root.addSubview(row)
             rows.append(row)
@@ -147,12 +154,31 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         model.query.isEmpty && !model.isShowingActions && !(widgets?.configs.isEmpty ?? true)
     }
 
-    private var panelHeight: CGFloat {
-        let count = model.items.count
+    private var headerHeight: CGFloat {
         var top = Self.inset + Self.fieldBoxHeight
         if showsWidgets { top += Self.fieldGap + strip.preferredHeight }
-        guard count > 0 else { return top + Self.inset }
-        return top + Self.fieldGap + CGFloat(count) * ResultRowView.height + Self.inset
+        return top
+    }
+
+    private var visibleRowCount: Int {
+        let room = availableHeight - headerHeight - Self.fieldGap - Self.inset
+        let fit = max(1, Int(room / ResultRowView.height))
+        return min(model.items.count, fit, rows.count)
+    }
+
+    private var panelHeight: CGFloat {
+        let count = visibleRowCount
+        guard count > 0 else { return headerHeight + Self.inset }
+        return headerHeight + Self.fieldGap + CGFloat(count) * ResultRowView.height + Self.inset
+    }
+
+    private func updateFirstVisibleItem() {
+        let count = visibleRowCount
+        guard count > 0 else { return firstVisibleItem = 0 }
+        let selected = model.selectedIndex
+        if selected < firstVisibleItem { firstVisibleItem = selected }
+        if selected >= firstVisibleItem + count { firstVisibleItem = selected - count + 1 }
+        firstVisibleItem = min(max(0, firstVisibleItem), model.items.count - count)
     }
 
     /// Activating Latch raises every window it has open, such as Settings left behind another
@@ -197,7 +223,7 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
             y -= Self.fieldGap
         }
         for (index, row) in rows.enumerated() {
-            row.isHidden = index >= model.items.count
+            row.isHidden = index >= visibleRowCount
             guard !row.isHidden else { continue }
             y -= ResultRowView.height
             row.frame = NSRect(x: Self.inset, y: y, width: bounds.width - Self.inset * 2, height: ResultRowView.height)
@@ -205,8 +231,10 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
     }
 
     private func render() {
-        for (index, item) in model.items.enumerated() where index < rows.count {
-            rows[index].configure(item, index: index, selected: index == model.selectedIndex,
+        updateFirstVisibleItem()
+        for (rowIndex, item) in model.items.dropFirst(firstVisibleItem).prefix(visibleRowCount).enumerated() {
+            let index = firstVisibleItem + rowIndex
+            rows[rowIndex].configure(item, index: index, selected: index == model.selectedIndex,
                                   armed: model.armedItemID == item.id, theme: theme, icons: icons)
         }
         if showsWidgets, let widgets {
@@ -284,6 +312,8 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         applyTheme()
         let visible = screen.visibleFrame
         let top = visible.maxY - visible.height * 0.2
+        availableHeight = top - visible.minY - 16
+        firstVisibleItem = 0
         panel.setFrame(NSRect(x: visible.midX - Self.width / 2, y: top - panelHeight, width: Self.width, height: panelHeight), display: false)
         layoutPanel()
 
