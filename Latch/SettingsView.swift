@@ -32,6 +32,16 @@ final class SettingsModel: ObservableObject {
         didSet { UserDefaults.standard.set(followsActiveWindow, forKey: ActiveScreen.followsWindowKey) }
     }
 
+    @Published var workflows: [Workflow] = []
+    @Published var brokenWorkflows: [WorkflowLibrary.Broken] = []
+    @Published var requestedPage: SettingsPage?
+    var onWorkflowEnabled: ((String, Bool) -> Void)?
+    var onWorkflowVariable: ((String, String, String) -> Void)?
+    var onWorkflowExport: ((String) -> Void)?
+    var onWorkflowRemove: ((String) -> Void)?
+    var onWorkflowImport: (() -> Void)?
+    var onOpenWorkflowsFolder: (() -> Void)?
+
     var onShortcutChange: ((Shortcut) -> Bool)?
     var onRecordingChange: ((Bool) -> Void)?
     var onAliasesChange: (([Alias]) -> Void)?

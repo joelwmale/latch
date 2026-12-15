@@ -72,7 +72,8 @@ final class ResultRowView: NSView {
         }
     }
 
-    func configure(_ item: LauncherItem, index: Int, selected: Bool, armed: Bool, theme: Theme, icons: IconProvider) {
+    func configure(_ item: LauncherItem, index: Int, selected: Bool, armed: Bool, theme: Theme, icons: IconProvider,
+                   modifier: WorkflowModifier? = nil) {
         titleLabel.font = Self.titleFont
         titleLabel.lineBreakMode = .byTruncatingTail
         titleLabel.textColor = theme.primaryText
@@ -147,6 +148,28 @@ final class ResultRowView: NSView {
             paragraph.lineBreakMode = .byTruncatingHead
             text.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: text.length))
             titleLabel.attributedStringValue = text
+        case .workflow(let result):
+            titleLabel.stringValue = result.title
+            switch result.kind {
+            case .filterItem(let item):
+                subtitle = item.subtitle(holding: modifier)
+            case .keyword(let argument) where !argument.isEmpty && result.subtitle == nil:
+                subtitle = argument
+            default:
+                subtitle = result.subtitle
+            }
+            switch result.kind {
+            case .failed:
+                showSymbol("exclamationmark.triangle.fill", tint: Aura.orange)
+            case .loading:
+                showSymbol("ellipsis.circle", tint: theme.secondaryText)
+            default:
+                if let url = result.iconURL, let image = Self.workflowIcon(url) {
+                    iconView.image = image
+                } else {
+                    showSymbol("point.3.connected.trianglepath.dotted", tint: theme.accent)
+                }
+            }
         case .emoji(let result):
             let name = result.entry.name
             titleLabel.stringValue = name.prefix(1).uppercased() + name.dropFirst()
@@ -160,7 +183,14 @@ final class ResultRowView: NSView {
         subtitleLabel.isHidden = !hasSubtitle
         setAccessibilityLabel(accessibilityText(for: item, armed: armed))
 
-        accessoryLabel.stringValue = selected ? "↩" : (index < 9 ? "⌘\(index + 1)" : "")
+        let held: String = switch (item, modifier) {
+        case (.workflow, .cmd?): "⌘"
+        case (.workflow, .alt?): "⌥"
+        case (.workflow, .ctrl?): "⌃"
+        case (.workflow, .shift?): "⇧"
+        default: ""
+        }
+        accessoryLabel.stringValue = selected ? held + "↩" : (index < 9 ? "⌘\(index + 1)" : "")
         subtitleLabel.textColor = armed ? Aura.orange : (selected ? theme.selectedSecondaryText : theme.secondaryText)
         accessoryLabel.textColor = selected ? theme.selectedAccessoryText : theme.accessoryText
 
@@ -172,6 +202,16 @@ final class ResultRowView: NSView {
         CATransaction.commit()
         setAccessibilitySelected(selected)
         needsLayout = true
+    }
+
+    private static var workflowIcons: [URL: NSImage] = [:]
+
+    private static func workflowIcon(_ url: URL) -> NSImage? {
+        if let cached = workflowIcons[url] { return cached }
+        guard let image = NSImage(contentsOf: url) else { return nil }
+        if workflowIcons.count > 200 { workflowIcons.removeAll() }
+        workflowIcons[url] = image
+        return image
     }
 
     private func showPathIcon(_ path: String, icons: IconProvider) {

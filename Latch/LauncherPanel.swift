@@ -13,6 +13,7 @@ final class LauncherPanel: NSPanel {
     weak var previewSource: QLPreviewPanelDataSource?
     /// Returns false to let the field copy its own selected text.
     var onCommandC: (() -> Bool)?
+    var onModifiersChanged: ((NSEvent.ModifierFlags) -> Void)?
 
     init() {
         super.init(contentRect: NSRect(x: 0, y: 0, width: 680, height: 64),
@@ -42,6 +43,11 @@ final class LauncherPanel: NSPanel {
 
     override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
         panel.dataSource = nil
+    }
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .flagsChanged { onModifiersChanged?(event.modifierFlags) }
+        super.sendEvent(event)
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {

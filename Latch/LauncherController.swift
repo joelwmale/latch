@@ -1,6 +1,7 @@
 import AppKit
 import LatchCore
 import Quartz
+import SwiftUI
 
 final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     static let compactKey = "compactPanel"
@@ -24,6 +25,9 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         }
     }
     private let strip = WidgetStripView()
+    var workflows: WorkflowHost?
+    private var formHost: NSHostingView<WorkflowFormView>?
+    private var formModel: WorkflowFormModel?
     /// Test hook: overrides the Reduce Motion setting when non-nil.
     var reduceMotionOverride: Bool?
 
@@ -59,8 +63,12 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         buildViews()
         applyTheme()
         panel.delegate = self
-        panel.onCommandDigit = { [weak self] index in self?.activate(index: index) }
-        panel.onCommandReturn = { [weak self] in self?.revealSelection() }
+        panel.onCommandDigit = { [weak self] index in
+            guard self?.formModel == nil else { return }
+            self?.activate(index: index)
+        }
+        panel.onCommandReturn = { [weak self] in self?.commandReturn() }
+        panel.onModifiersChanged = { [weak self] flags in self?.model.setHeldModifier(Self.workflowModifier(flags)) }
         panel.onCommandL = { [weak self] in self?.showLargeType() }
         panel.onCommandW = { [weak self] in self?.hide(restoreFocus: true) }
         panel.onCommandY = { [weak self] in self?.toggleQuickLook() }
@@ -167,6 +175,7 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
     }
 
     private var panelHeight: CGFloat {
+        if let formHost { return ceil(formHost.fittingSize.height) }
         let count = visibleRowCount
         guard count > 0 else { return headerHeight + Self.inset }
         return headerHeight + Self.fieldGap + CGFloat(count) * ResultRowView.height + Self.inset
@@ -208,6 +217,15 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         let bounds = NSRect(x: 0, y: 0, width: Self.width, height: height)
         blur.frame = bounds
         surface.frame = bounds
+        let showingForm = formHost != nil
+        fieldBox.isHidden = showingForm
+        field.isHidden = showingForm
+        if let formHost {
+            formHost.frame = bounds
+            strip.isHidden = true
+            rows.forEach { $0.isHidden = true }
+            return
+        }
 
         let box = NSRect(x: Self.inset, y: bounds.maxY - Self.inset - Self.fieldBoxHeight,
                          width: bounds.width - Self.inset * 2, height: Self.fieldBoxHeight)
@@ -235,7 +253,7 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         for (rowIndex, item) in model.items.dropFirst(firstVisibleItem).prefix(visibleRowCount).enumerated() {
             let index = firstVisibleItem + rowIndex
             rows[rowIndex].configure(item, index: index, selected: index == model.selectedIndex,
-                                  armed: model.armedItemID == item.id, theme: theme, icons: icons)
+                                  armed: model.armedItemID == item.id, theme: theme, icons: icons, modifier: model.heldModifier)
         }
         if showsWidgets, let widgets {
             strip.update(configs: widgets.configs, snapshots: widgets.snapshots, theme: theme)
@@ -305,6 +323,8 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         let frontmost = NSWorkspace.shared.frontmostApplication
         previousApp = frontmost?.processIdentifier == ProcessInfo.processInfo.processIdentifier ? previousApp : frontmost
 
+        dismissForm()
+        model.setHeldModifier(nil)
         field.stringValue = ""
         model.setQuery("")
         let screen = ActiveScreen.current()
@@ -364,6 +384,10 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
     func hide(restoreFocus: Bool) {
         guard panel.isVisible else { return }
         if isPreviewing { QLPreviewPanel.shared().orderOut(nil) }
+        if let formModel {
+            dismissForm()
+            formModel.onCancel?()
+        }
         panel.orderOut(nil)
         panel.contentView?.layer?.removeAllAnimations()
         guard restoreFocus, let previous = previousApp, !previous.isTerminated else {
@@ -408,8 +432,9 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         case #selector(NSResponder.moveLeft(_:)):
             guard model.isShowingActions else { return false }
             model.hideActions()
-        case #selector(NSResponder.insertNewline(_:)):
-            activate(index: model.selectedIndex)
+        case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)),
+             #selector(NSResponder.insertLineBreak(_:)):
+            activate(index: model.selectedIndex, modifier: Self.workflowModifier(NSApp.currentEvent?.modifierFlags ?? []))
         case #selector(NSResponder.cancelOperation(_:)):
             if isPreviewing {
                 QLPreviewPanel.shared().orderOut(nil)
@@ -418,7 +443,12 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
             } else {
                 hide(restoreFocus: true)
             }
-        case #selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertBacktab(_:)):
+        case #selector(NSResponder.insertTab(_:)):
+            // Tab completes a workflow keyword or a script filter row, as in Alfred.
+            if case .workflow(let result) = model.selectedItem, let completion = result.autocomplete {
+                setQueryText(completion)
+            }
+        case #selector(NSResponder.insertBacktab(_:)):
             break
         default:
             return false
@@ -434,12 +464,15 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         model.setQuery(text)
     }
 
-    func activate(index: Int) {
+    func activate(index: Int, modifier: WorkflowModifier? = nil) {
         guard model.items.indices.contains(index) else {
             NSSound.beep()
             return
         }
         let item = model.items[index]
+        if case .workflow(let result) = item {
+            return activateWorkflow(result, modifier: modifier)
+        }
         if case .action(let action) = item, let target = model.actionTarget {
             model.perform(item) { _ in perform(action, on: target) }
             return
@@ -497,9 +530,94 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
             hide(restoreFocus: true)
             paster.paste(result.entry.emoji, into: target)
             usage.record(.emojiInsert, key: result.entry.usageKey)
-        case .action:
+        case .action, .workflow:
             break
         }
+    }
+
+    // MARK: - Workflows
+
+    static func workflowModifier(_ flags: NSEvent.ModifierFlags) -> WorkflowModifier? {
+        let flags = flags.intersection([.command, .option, .control, .shift])
+        if flags == .command { return .cmd }
+        if flags == .option { return .alt }
+        if flags == .control { return .ctrl }
+        if flags == .shift { return .shift }
+        return nil
+    }
+
+    /// ⌘↩ submits a form, runs a workflow row's ⌘ connection, and reveals anything else.
+    private func commandReturn() {
+        if let formModel { return formModel.submit() }
+        if case .workflow = model.selectedItem { return activate(index: model.selectedIndex, modifier: .cmd) }
+        revealSelection()
+    }
+
+    func setQueryText(_ text: String) {
+        field.stringValue = text
+        field.currentEditor()?.selectedRange = NSRange(location: (text as NSString).length, length: 0)
+        model.setQuery(text)
+    }
+
+    private func activateWorkflow(_ result: WorkflowResult, modifier: WorkflowModifier?) {
+        guard let workflows, let workflow = workflows.index.workflow(result.workflowID) else { return NSSound.beep() }
+        let input: WorkflowInput
+        switch result.kind {
+        case .filterTrigger:
+            return setQueryText(result.autocomplete ?? "")
+        case .keyword(let argument):
+            if let completion = result.autocomplete { return setQueryText(completion) }
+            input = WorkflowInput(query: argument, variables: workflow.variables)
+        case .filterItem(let item):
+            guard item.isValid(holding: modifier) else {
+                if let completion = item.autocomplete { return setQueryText(completion) }
+                return NSSound.beep()
+            }
+            input = WorkflowExecutor.input(for: item, filterVariables: result.filterVariables, workflow: workflow, modifier: modifier)
+        case .loading, .failed:
+            return NSSound.beep()
+        }
+        guard workflows.executor.start(workflow, from: result.nodeID, modifier: modifier, input: input) else { return NSSound.beep() }
+        model.recordChoice(.workflow(result))
+        if let key = result.usageKey { usage.record(.launcherLaunch, key: key) }
+        // A form keeps the panel open; otherwise the rest runs in the background.
+        if formModel == nil, panel.isVisible { hide(restoreFocus: true) }
+    }
+
+    func pasteFromWorkflow(_ text: String) {
+        let target = previousApp
+        if panel.isVisible { hide(restoreFocus: true) }
+        paster.paste(text, into: target)
+    }
+
+    func showForm(_ formModel: WorkflowFormModel, completion: @escaping ([String: String]?) -> Void) {
+        guard panel.isVisible, let root = panel.contentView else { return completion(nil) }
+        dismissForm()
+        formModel.onSubmit = { [weak self] values in
+            self?.dismissForm()
+            completion(values)
+            if let self, self.formModel == nil { self.hide(restoreFocus: true) }
+        }
+        formModel.onCancel = { [weak self] in
+            guard let self, self.formModel === formModel else { return }
+            dismissForm()
+            layoutPanel()
+            panel.makeFirstResponder(field)
+            completion(nil)
+        }
+        let host = NSHostingView(rootView: WorkflowFormView(model: formModel, accent: Color(theme.accent)))
+        host.frame = NSRect(x: 0, y: 0, width: Self.width, height: 400)
+        root.addSubview(host)
+        formHost = host
+        self.formModel = formModel
+        layoutPanel()
+        panel.makeFirstResponder(host)
+    }
+
+    private func dismissForm() {
+        formHost?.removeFromSuperview()
+        formHost = nil
+        formModel = nil
     }
 
     private func perform(_ action: ItemAction, on target: LauncherItem) {
@@ -584,6 +702,7 @@ final class LauncherController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         case .file(let result): result.hit.name
         case .web(let result): result.terms
         case .command(let result): result.command.name
+        case .workflow(let result): result.title
         case .action: nil
         }
     }

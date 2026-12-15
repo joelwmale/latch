@@ -8,6 +8,7 @@ public enum LauncherItem: Equatable, Sendable {
     case web(WebSearchResult)
     case emoji(EmojiResult)
     case action(ItemAction)
+    case workflow(WorkflowResult)
 
     public var id: String {
         switch self {
@@ -18,6 +19,7 @@ public enum LauncherItem: Equatable, Sendable {
         case .web(let result): "\(result.usageKey):\(result.terms)"
         case .emoji(let result): result.entry.usageKey
         case .action(let action): "action:\(action.kind.rawValue)"
+        case .workflow(let result): result.id
         }
     }
 
@@ -30,6 +32,7 @@ public enum LauncherItem: Equatable, Sendable {
         case .file(let result): result.usageKey
         case .web(let result): result.usageKey
         case .emoji(let result): result.entry.usageKey
+        case .workflow(let result): result.usageKey
         }
     }
 }
@@ -59,19 +62,29 @@ public final class LauncherModel {
     public let commands: CommandIndex?
     public let webSearches: WebSearchStore?
     public let files: FileSearching?
+    public let workflows: WorkflowIndex?
+    public let workflowFilter: WorkflowFiltering?
+    /// The modifier held right now, which changes script filter rows' subtitles.
+    public private(set) var heldModifier: WorkflowModifier?
 
     private var fileResults: [FileResult] = []
     private var fileHits: [FileHit] = []
     private var resultsBeforeActions: (items: [LauncherItem], selected: Int)?
+    private var filterRequest: WorkflowFilterRequest?
+    private var filterRows: [WorkflowResult] = []
+    private var filterError: WorkflowError?
 
     public init(engine: SearchEngine, emoji: EmojiIndex?, answers: QuickAnswers? = nil, commands: CommandIndex? = nil,
-                webSearches: WebSearchStore? = nil, files: FileSearching? = nil) {
+                webSearches: WebSearchStore? = nil, files: FileSearching? = nil, workflows: WorkflowIndex? = nil,
+                workflowFilter: WorkflowFiltering? = nil) {
         self.engine = engine
         self.emoji = emoji
         self.answers = answers
         self.commands = commands
         self.webSearches = webSearches
         self.files = files
+        self.workflows = workflows
+        self.workflowFilter = workflowFilter
     }
 
     /// The query without the emoji prefix.
@@ -102,6 +115,7 @@ public final class LauncherModel {
         armedItemID = nil
         actionTarget = nil
         resultsBeforeActions = nil
+        updateWorkflowFilter()
         updateFileSearch()
         refresh(preservingSelection: false)
         onUpdate?(.query)
@@ -128,6 +142,24 @@ public final class LauncherModel {
         refresh(preservingSelection: true)
         onUpdate?(.catalog)
     }
+
+    /// Workflows were added, removed, turned on or off.
+    public func workflowsDidChange() {
+        filterRequest = nil
+        updateWorkflowFilter()
+        guard actionTarget == nil else { return }
+        refresh(preservingSelection: true)
+        onUpdate?(.catalog)
+    }
+
+    public func setHeldModifier(_ modifier: WorkflowModifier?) {
+        guard modifier != heldModifier else { return }
+        heldModifier = modifier
+        onUpdate?(.selection)
+    }
+
+    /// Whether the query starts with a script filter's keyword, so only its rows show.
+    public var isFilteringWithWorkflow: Bool { filterRequest != nil }
 
     public func moveSelection(by delta: Int) {
         guard !items.isEmpty else { return }
@@ -195,10 +227,74 @@ public final class LauncherModel {
         onUpdate?(.query)
     }
 
+    // MARK: - Workflows
+
+    private func updateWorkflowFilter() {
+        guard !isEmojiMode, let workflows, let workflowFilter, let request = workflows.activeFilter(for: query) else {
+            if filterRequest != nil { workflowFilter?.cancel() }
+            filterRequest = nil
+            filterRows = []
+            filterError = nil
+            return
+        }
+        guard request != filterRequest else { return }
+        // Rows from the same filter stay up while it runs again, so they don't flicker.
+        if filterRequest?.workflowID != request.workflowID || filterRequest?.nodeID != request.nodeID {
+            filterRows = []
+        }
+        filterRequest = request
+        filterError = nil
+        workflowFilter.filter(request) { [weak self] result in
+            guard let self, self.filterRequest == request, self.actionTarget == nil else { return }
+            switch result {
+            case .success(let output):
+                self.filterRows = workflows.rows(for: request, output: output)
+                self.filterError = nil
+            case .failure(let error):
+                self.filterRows = []
+                self.filterError = error
+            }
+            self.refresh(preservingSelection: true)
+            self.onUpdate?(.catalog)
+        }
+    }
+
+    /// Feeds a script filter's output directly, for tests and benchmarks.
+    public func receiveFilterOutput(_ output: WorkflowFilterOutput) {
+        guard let request = filterRequest, let workflows else { return }
+        filterRows = workflows.rows(for: request, output: output)
+        filterError = nil
+        refresh(preservingSelection: true)
+        onUpdate?(.catalog)
+    }
+
+    /// Keyword inputs that the query is still typing ("dispatch n" for "dispatch new"), then
+    /// the filter's rows, or a row saying it is loading or failed.
+    private func composeFilter(_ request: WorkflowFilterRequest) -> [LauncherItem] {
+        guard let workflows else { return [] }
+        var rows = workflows.search(query).filter { result in
+            guard case .keyword = result.kind else { return false }
+            return isTypingKeyword(result)
+        }
+        if !filterRows.isEmpty {
+            rows += filterRows
+        } else if let placeholder = workflows.placeholder(for: request, error: filterError) {
+            rows.append(placeholder)
+        }
+        return rows.prefix(Self.maxItems).map(LauncherItem.workflow)
+    }
+
+    private func isTypingKeyword(_ result: WorkflowResult) -> Bool {
+        guard let workflow = workflows?.workflow(result.workflowID),
+              let keyword = workflow.manifest.node(result.nodeID)?.keyword?.lowercased() else { return false }
+        let typed = query.lowercased()
+        return keyword.hasPrefix(typed) || typed.hasPrefix(keyword + " ")
+    }
+
     // MARK: - Files
 
     private var fileSearchApplies: Bool {
-        files != nil && !isEmojiMode && webSearches?.keywordSearch(for: query) == nil
+        files != nil && !isEmojiMode && filterRequest == nil && webSearches?.keywordSearch(for: query) == nil
             && query.trimmingCharacters(in: .whitespaces).count >= FileRanking.minimumQueryLength
     }
 
@@ -240,6 +336,8 @@ public final class LauncherModel {
         let previous = preservingSelection ? selectedItem?.id : nil
         if isEmojiMode, let emoji {
             items = emoji.search(searchText, limit: Self.maxItems).map(LauncherItem.emoji)
+        } else if let filterRequest {
+            items = composeFilter(filterRequest)
         } else {
             items = compose()
         }
@@ -264,6 +362,9 @@ public final class LauncherModel {
         var primary = engine.search(query, limit: primaryLimit).map { (score: $0.score, item: LauncherItem.app($0)) }
         if !query.isEmpty, let commands {
             primary += commands.search(query).map { (score: $0.score, item: LauncherItem.command($0)) }
+        }
+        if !query.isEmpty, let workflows {
+            primary += workflows.search(query).map { (score: $0.score, item: LauncherItem.workflow($0)) }
         }
         // Stable: on equal scores apps stay ahead of commands.
         let ranked = primary.enumerated()

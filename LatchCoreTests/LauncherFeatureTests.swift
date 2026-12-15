@@ -39,6 +39,7 @@ final class LauncherFeatureTests: XCTestCase {
             case .answer(let a): "= \(a.title)"
             case .emoji(let r): r.entry.emoji
             case .action(let a): "action:\(a.title)"
+            case .workflow(let r): "workflow:\(r.title)"
             }
         }
     }

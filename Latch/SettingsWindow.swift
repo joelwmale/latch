@@ -3,7 +3,7 @@ import LatchCore
 import SwiftUI
 
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case general, search, widgets, permissions
+    case general, search, widgets, workflows, permissions
 
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
@@ -12,6 +12,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .general: "gearshape"
         case .search: "magnifyingglass"
         case .widgets: "square.grid.2x2"
+        case .workflows: "point.3.connected.trianglepath.dotted"
         case .permissions: "lock.shield"
         }
     }
@@ -55,6 +56,10 @@ struct SettingsView: View {
         .ignoresSafeArea()
         .tint(Color(model.accent.color))
         .preferredColorScheme(.dark)
+        .onChange(of: model.requestedPage) { _, requested in
+            if let requested { page = requested }
+            model.requestedPage = nil
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.refreshPasteAccess()
             model.refreshSpotlightConflict()
@@ -70,6 +75,18 @@ struct SettingsView: View {
             if page == .widgets {
                 AddWidgetMenu(model: model)
             }
+            if page == .workflows {
+                HStack(spacing: 10) {
+                    Button("Open Folder") { model.onOpenWorkflowsFolder?() }
+                        .buttonStyle(QuietButtonStyle())
+                    Button {
+                        model.onWorkflowImport?()
+                    } label: {
+                        Label("Import", systemImage: "square.and.arrow.down")
+                    }
+                    .buttonStyle(ProminentButtonStyle(accent: Color(model.accent.color)))
+                }
+            }
         }
         .padding(.horizontal, 28)
         .frame(height: 64)
@@ -81,6 +98,7 @@ struct SettingsView: View {
         case .general: GeneralPage(model: model)
         case .search: SearchPage(model: model)
         case .widgets: WidgetsPage(model: model)
+        case .workflows: WorkflowsPage(model: model)
         case .permissions: PermissionsPage(model: model)
         }
     }
@@ -136,6 +154,7 @@ private struct Sidebar: View {
         case .permissions: model.pasteAccess ? nil : ("1", Palette.orange)
         case .widgets: model.widgetSnapshots.values.contains { $0.error != nil } ? ("!", Palette.orange) : nil
         case .general: model.blockedBySpotlight ? ("!", Palette.orange) : nil
+        case .workflows: model.brokenWorkflows.isEmpty ? nil : ("!", Palette.orange)
         case .search: nil
         }
     }
@@ -342,6 +361,137 @@ private struct WidgetsPage: View {
             }
             .animation(.easeOut(duration: 0.2), value: model.widgets.map(\.id))
         }
+    }
+}
+
+private struct WorkflowsPage: View {
+    @ObservedObject var model: SettingsModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            if model.workflows.isEmpty && model.brokenWorkflows.isEmpty {
+                Card(title: "No workflows") {
+                    Text("Import a .latchworkflow file, or put a folder with a workflow.json in the workflows folder.")
+                        .font(.system(size: 13))
+                        .foregroundStyle(Palette.muted)
+                }
+            }
+            ForEach(model.workflows, id: \.id) { workflow in
+                WorkflowCard(workflow: workflow, model: model)
+            }
+            ForEach(model.brokenWorkflows, id: \.folder) { broken in
+                Card(title: broken.name ?? broken.folder.lastPathComponent, trailing: {
+                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([broken.folder]) }
+                        .buttonStyle(QuietButtonStyle())
+                }) {
+                    Notice(text: broken.problems.joined(separator: "\n"), color: Palette.orange)
+                }
+            }
+        }
+    }
+}
+
+private struct WorkflowCard: View {
+    let workflow: Workflow
+    @ObservedObject var model: SettingsModel
+    @State private var confirmingRemove = false
+
+    private var keywords: [String] {
+        workflow.manifest.nodes.filter(\.isTrigger).compactMap(\.keyword)
+    }
+
+    private var enabled: Binding<Bool> {
+        Binding(get: { workflow.isEnabled }, set: { model.onWorkflowEnabled?(workflow.id, $0) })
+    }
+
+    var body: some View {
+        Card(title: workflow.name, subtitle: workflow.manifest.description, trailing: {
+            Toggle("", isOn: enabled)
+                .toggleStyle(.switch)
+                .labelsHidden()
+                .accessibilityLabel("Turn on \(workflow.name)")
+        }) {
+            HStack(spacing: 6) {
+                ForEach(keywords, id: \.self) { Pill(text: $0, color: Palette.text.opacity(0.75), monospaced: true) }
+            }
+            if !workflow.isEnabled {
+                Notice(text: "Turning it on lets its scripts run on your Mac with your permissions. Check them first if someone sent it to you.",
+                       color: Palette.orange)
+            }
+            ForEach(workflow.manifest.secrets ?? [], id: \.key) { secret in
+                FieldRow(secret.label ?? secret.key, labelWidth: 150) {
+                    SecretField(workflowID: workflow.id, key: secret.key)
+                }
+            }
+            ForEach((workflow.manifest.variables ?? [:]).keys.sorted(), id: \.self) { name in
+                FieldRow(name, labelWidth: 150) {
+                    VariableField(value: workflow.variables[name] ?? "") { model.onWorkflowVariable?(workflow.id, name, $0) }
+                }
+            }
+            HStack(spacing: 10) {
+                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([workflow.folder]) }
+                Button("Export…") { model.onWorkflowExport?(workflow.id) }
+                Spacer()
+                Button("Remove…") { confirmingRemove = true }
+            }
+            .buttonStyle(QuietButtonStyle())
+            .padding(.top, 2)
+        }
+        .confirmationDialog("Remove \(workflow.name)?", isPresented: $confirmingRemove) {
+            Button("Move to Trash", role: .destructive) { model.onWorkflowRemove?(workflow.id) }
+        } message: {
+            Text("Its folder goes to the Trash. Its secrets stay in your Keychain.")
+        }
+    }
+}
+
+/// A Keychain-backed field: saved when you press Return or leave it.
+private struct SecretField: View {
+    let workflowID: String
+    let key: String
+    @State private var value = ""
+    @State private var loaded = false
+
+    var body: some View {
+        SecureField("Not set", text: $value)
+            .textFieldStyle(.plain)
+            .font(.system(size: 13, design: .monospaced))
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            .background(RoundedRectangle(cornerRadius: 7).fill(Palette.field))
+            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Palette.stroke, lineWidth: 1))
+            .onAppear {
+                guard !loaded else { return }
+                value = WorkflowSecrets.read(key, workflow: workflowID) ?? ""
+                loaded = true
+            }
+            .onSubmit(save)
+            .onDisappear(perform: save)
+            .onChange(of: value) { _, _ in save() }
+    }
+
+    private func save() {
+        guard loaded else { return }
+        WorkflowSecrets.write(value.trimmingCharacters(in: .whitespacesAndNewlines), key: key, workflow: workflowID)
+    }
+}
+
+private struct VariableField: View {
+    let value: String
+    let onCommit: (String) -> Void
+    @State private var text = ""
+
+    var body: some View {
+        TextField("", text: $text)
+            .textFieldStyle(.plain)
+            .font(.system(size: 13))
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            .background(RoundedRectangle(cornerRadius: 7).fill(Palette.field))
+            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Palette.stroke, lineWidth: 1))
+            .onAppear { text = value }
+            .onSubmit { onCommit(text) }
+            .onDisappear { if text != value { onCommit(text) } }
     }
 }
 
@@ -622,10 +772,12 @@ private struct CardRow<Control: View>: View {
 
 private struct FieldRow<Control: View>: View {
     let label: String
+    var labelWidth: CGFloat = 84
     @ViewBuilder var control: Control
 
-    init(_ label: String, @ViewBuilder control: () -> Control) {
+    init(_ label: String, labelWidth: CGFloat = 84, @ViewBuilder control: () -> Control) {
         self.label = label
+        self.labelWidth = labelWidth
         self.control = control()
     }
 
@@ -634,7 +786,7 @@ private struct FieldRow<Control: View>: View {
             Text(label)
                 .font(.system(size: 12.5))
                 .foregroundStyle(Palette.muted)
-                .frame(width: 84, alignment: .leading)
+                .frame(width: labelWidth, alignment: .leading)
             control
         }
     }

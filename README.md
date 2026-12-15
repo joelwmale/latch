@@ -57,12 +57,19 @@ Up to three tiles above the suggestions while the search is empty, added in Sett
 - **Custom**: any HTTPS JSON endpoint, with an optional key sent in a header you choose and stored in your Keychain. Templates pick what to show: `{data.status}` reads a value, `{count:data.sites[online=true]}` counts matching items, and a list path shows up to three items with their own status dots.
 - **[Pulsewise](https://pulsewise.app)**: a custom widget preset. Paste your API key.
 
+## Workflows
+
+Workflows add your own keywords to Latch, in the spirit of Alfred's: an input you type, scripts in any language, and outputs that open, copy, paste or show the result. Each is a folder in `~/Library/Application Support/Latch/Workflows` with a `workflow.json`, so you can keep it in git and share it. Settings > Workflows imports and exports them as `.latchworkflow` files. An imported workflow stays off until you turn it on, because its scripts run with your permissions.
+
+The format is in [docs/workflows.md](docs/workflows.md).
+
 ## Privacy
 
 Search, ranking and history stay on your Mac, in `~/Library/Application Support/Latch`. Latch only goes online for:
 
 - exchange rates, when you type a conversion and the cached rates are over 12 hours old, from the public-domain [currency API](https://github.com/fawazahmed0/exchange-api);
 - the widgets you add;
+- the workflows you add, which run their own scripts;
 - the daily update check.
 
 ## How ranking works

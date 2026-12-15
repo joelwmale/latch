@@ -45,7 +45,7 @@ public struct ItemAction: Sendable, Equatable {
         case .web:
             return [ItemAction(.open, "Open in Browser", "safari"),
                     ItemAction(.copyURL, "Copy URL", "link")]
-        case .command, .action:
+        case .command, .action, .workflow:
             return []
         }
     }

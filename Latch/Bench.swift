@@ -238,6 +238,7 @@ final class Bench {
                 case .web(let result): return result.title
                 case .file(let result): return "file:\(result.hit.name)"
                 case .action(let action): return action.title
+                case .workflow(let result): return "wf:\(result.title)"
                 }
             }
             emit("query \(query) -> \(names.joined(separator: ", "))")
@@ -258,6 +259,12 @@ final class Bench {
         }
         if state == "armed", let item = controller.model.selectedItem {
             controller.model.perform(item) { _ in }
+        }
+        if state == "run" {
+            controller.activate(index: controller.model.selectedIndex)
+        }
+        if let modifier = WorkflowModifier(rawValue: state) {
+            controller.model.setHeldModifier(modifier)
         }
         if state == "quicklook" {
             controller.toggleQuickLook()

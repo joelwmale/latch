@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 import ServiceManagement
 import Sparkle
 import LatchCore
@@ -16,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var model: LauncherModel!
     private var icons: IconProvider!
     private var controller: LauncherController!
+    private var workflows: WorkflowHost!
     private var activationObserver: ActivationObserver!
     private var hotKey: HotKey?
     private var statusItem: NSStatusItem?
@@ -43,15 +45,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let emoji = Bundle.main.url(forResource: "emoji", withExtension: "json")
             .flatMap { try? EmojiIndex(contentsOf: $0, usage: usage, memory: memory) }
         webSearches = WebSearchStore(storeURL: directory.appendingPathComponent("searches.json"))
+        workflows = WorkflowHost(usage: usage, memory: memory)
         model = LauncherModel(engine: engine, emoji: emoji, answers: QuickAnswers(rates: rates),
                               commands: CommandIndex(usage: usage, memory: memory, runningApps: CommandRunner.runningApps),
-                              webSearches: webSearches, files: SpotlightFileSearch())
+                              webSearches: webSearches, files: SpotlightFileSearch(),
+                              workflows: workflows.index, workflowFilter: workflows.filter)
         rates.onChange = { [weak self] in self?.model.ratesDidChange() }
 
         controller = LauncherController(model: model, launcher: AppLauncher(usage: usage), commands: CommandRunner(usage: usage), paster: TextPaster(), usage: usage, icons: icons)
         controller.onOpenSettings = { [weak self] in self?.openSettings() }
         controller.onOpenWelcomeTour = { [weak self] in self?.showOnboarding() }
         controller.widgets = widgets
+        controller.workflows = workflows
+        workflows.controller = controller
+        workflows.onChange = { [weak self] in
+            guard let self else { return }
+            model.workflowsDidChange()
+            settingsModel?.workflows = workflows.library.workflows
+            settingsModel?.brokenWorkflows = workflows.library.broken
+        }
         widgets.refreshIfStale()
         widgetTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
             self?.widgets.refreshIfStale()
@@ -257,6 +269,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.onShowTour = { [weak self] in self?.showOnboarding() }
         settings.onWidgetsChange = { [weak self] list in self?.widgets.setConfigs(list) }
         settings.onWidgetKeyChange = { [weak self] id in self?.widgets.refresh(id: id) }
+        settings.workflows = workflows.library.workflows
+        settings.brokenWorkflows = workflows.library.broken
+        settings.onWorkflowEnabled = { [weak self] id, enabled in
+            self?.workflows.library.setEnabled(enabled, for: id)
+            self?.workflows.reload()
+        }
+        settings.onWorkflowVariable = { [weak self] id, name, value in
+            self?.workflows.library.setVariable(name, to: value, for: id)
+            self?.workflows.reload()
+        }
+        settings.onWorkflowExport = { [weak self] id in self?.exportWorkflow(id) }
+        settings.onWorkflowRemove = { [weak self] id in
+            guard let self else { return }
+            do {
+                try workflows.library.remove(id)
+            } catch {
+                WorkflowHost.alert("Couldn't remove the workflow", error.localizedDescription)
+            }
+            workflows.reload()
+        }
+        settings.onWorkflowImport = { [weak self] in self?.chooseWorkflowToImport() }
+        settings.onOpenWorkflowsFolder = { [weak self] in
+            guard let self else { return }
+            NSWorkspace.shared.open(workflows.library.directory)
+        }
         settings.webSearches = webSearches.searches
         settings.onWebSearchesChange = { [weak self] list in
             self?.webSearches.set(list)
@@ -300,6 +337,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func openSettings() { showSettings(activate: true) }
+
+    // MARK: - Workflow files
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls where url.pathExtension.lowercased() == WorkflowArchive.fileExtension {
+            importWorkflow(url)
+        }
+    }
+
+    private func chooseWorkflowToImport() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [UTType(filenameExtension: WorkflowArchive.fileExtension) ?? .zip]
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        importWorkflow(url)
+    }
+
+    private func importWorkflow(_ url: URL) {
+        workflows.importArchive(url) { [weak self] id in
+            guard let self, id != nil else { return }
+            showSettings(activate: true)
+            settingsModel?.requestedPage = .workflows
+        }
+    }
+
+    private func exportWorkflow(_ id: String) {
+        guard let workflow = workflows.library.workflow(id) else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "\(workflow.name).\(WorkflowArchive.fileExtension)"
+        panel.allowedContentTypes = [UTType(filenameExtension: WorkflowArchive.fileExtension) ?? .zip]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        WorkflowArchive.export(workflow, to: url) { ok in
+            if ok {
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+            } else {
+                WorkflowHost.alert("Couldn't export \(workflow.name)", "Check there's room on the disk and try again.")
+            }
+        }
+    }
 
     func showSettings(activate: Bool) {
         if settingsWindow == nil {
