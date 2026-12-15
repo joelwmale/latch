@@ -241,7 +241,7 @@ public final class AppCatalog {
 }
 
 struct PersistedIndex: Codable {
-    static let currentVersion = 3
+    static let currentVersion = 4
     let version: Int
     let records: [AppRecord]
 }

@@ -16,6 +16,7 @@ final class LauncherFeatureTests: XCTestCase {
     var usage: UsageStore!
     var files: FakeFileSearch!
     var running: [RunningApp] = []
+    var outputs: [AudioOutput] = []
     var model: LauncherModel!
 
     override func setUp() {
@@ -25,7 +26,8 @@ final class LauncherFeatureTests: XCTestCase {
         let engine = SearchEngine(usage: usage)
         engine.update(records: Fixtures.apps)
         model = LauncherModel(engine: engine, emoji: nil, answers: QuickAnswers(rates: nil),
-                              commands: CommandIndex(usage: usage, runningApps: { [unowned self] in running }),
+                              commands: CommandIndex(usage: usage, runningApps: { [unowned self] in running },
+                                                     audioOutputs: { [unowned self] in outputs }),
                               webSearches: WebSearchStore(storeURL: nil), files: files)
     }
 
@@ -98,6 +100,26 @@ final class LauncherFeatureTests: XCTestCase {
         XCTAssertEqual(titles.first, "Force Quit Slack")
         model.setQuery("slack")
         XCTAssertFalse(titles.contains("Quit Slack"), "quit commands only for a quit query")
+    }
+
+    func testSoundListsOutputsWithTheCurrentOneLast() {
+        outputs = [
+            AudioOutput(uid: "speakers", name: "Studio Speakers", kind: .usb, isCurrent: true),
+            AudioOutput(uid: "airpods", name: "AirPods Pro", kind: .headphones, isCurrent: false),
+        ]
+        model.setQuery("sound")
+        XCTAssertEqual(Array(titles.prefix(1)), ["AirPods Pro"])
+        XCTAssertLessThan(titles.firstIndex(of: "AirPods Pro")!, titles.firstIndex(of: "Studio Speakers")!)
+
+        outputs = [
+            AudioOutput(uid: "speakers", name: "Studio Speakers", kind: .usb, isCurrent: false),
+            AudioOutput(uid: "airpods", name: "AirPods Pro", kind: .headphones, isCurrent: true),
+        ]
+        model.setQuery("soun")
+        XCTAssertEqual(titles.first, "Studio Speakers", "after switching, the other output comes first")
+
+        model.setQuery("airpods")
+        XCTAssertEqual(titles.first, "AirPods Pro")
     }
 
     func testDestructiveCommandNeedsASecondReturn() throws {

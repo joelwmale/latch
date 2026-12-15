@@ -42,6 +42,7 @@ The default shortcut is ⌘Space, which Spotlight also uses. Turn off "Show Spot
 | `time in london`, `3pm sydney in nyc` | Time zones |
 | `g`, `gh`, `yt`, `wiki`, `maps` + terms | Web search. Edit or add searches in Settings |
 | `sleep`, `lock`, `restart`, `empty trash`, `quit slack`, `dark mode` | System commands |
+| `sound`, or an output's name | Switch sound output. The current one is listed last; hide outputs you never use in Settings > Search |
 | 3+ letters | Files from Spotlight's index of your home folder, below apps |
 
 Restart, shut down, log out, empty trash, quit all and force quit need a second ↩.

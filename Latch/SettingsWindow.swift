@@ -302,6 +302,21 @@ private struct SearchPage: View {
             }
             .onChange(of: model.aliases) { model.commitAliases() }
 
+            Card(title: "Sound outputs", subtitle: "Typing \"sound\" switches to any output switched on here.") {
+                if model.audioOutputs.isEmpty {
+                    Text("No outputs found").font(.system(size: 13)).foregroundStyle(Palette.muted)
+                }
+                ForEach(Array(model.audioOutputs.enumerated()), id: \.element.id) { index, output in
+                    if index > 0 { RowDivider() }
+                    CardRow(output.isConnected ? output.name : "\(output.name) (not connected)") {
+                        Toggle(output.name, isOn: Binding(get: { !output.isHidden },
+                                                          set: { model.onOutputHidden?(output, !$0) }))
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                    }
+                }
+            }
+
             Card(title: "Web searches",
                  subtitle: "Type the keyword, a space and your search. {query} in the URL is replaced with it.",
                  trailing: {

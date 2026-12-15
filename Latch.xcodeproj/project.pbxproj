@@ -56,6 +56,7 @@
 		A61C05ACE97A3B0FB7CED035 /* AppScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E4FA7669C70DA65C40C66B2 /* AppScanner.swift */; };
 		A81468D108363D03B53F8169 /* SettingsWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 017F230367A37397A1A155A0 /* SettingsWindow.swift */; };
 		A8A952397FA649582B2BFC2D /* LauncherPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A5C3FDE82D52C22E739209D /* LauncherPanel.swift */; };
+		AE2174F9856BFBB9CE64D442 /* AudioOutputs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BE2878753B18647CF8B6388 /* AudioOutputs.swift */; };
 		AEBBC47C39C4DE894E99CF98 /* emoji.json in Resources */ = {isa = PBXBuildFile; fileRef = F88FCB917504EF0EF9A7906B /* emoji.json */; };
 		B21D329A996F47127AA07EEC /* LatchCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E9DDE865AFAE33FD4C4EFF41 /* LatchCore.framework */; };
 		C67CE2F2FA48BAC1434F8D2E /* Storage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BF14326680E5EF317E867BA /* Storage.swift */; };
@@ -140,6 +141,7 @@
 		33F8D54911AD5F2A761A7864 /* TextNormalizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextNormalizer.swift; sourceTree = "<group>"; };
 		3969128333D7418C36F1DC0C /* SearchLatencyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchLatencyTests.swift; sourceTree = "<group>"; };
 		39AE558AFFD40208032A99A6 /* UnitConversion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnitConversion.swift; sourceTree = "<group>"; };
+		3BE2878753B18647CF8B6388 /* AudioOutputs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioOutputs.swift; sourceTree = "<group>"; };
 		3C4F4D1F03C4B7FACA10EB10 /* Workflow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Workflow.swift; sourceTree = "<group>"; };
 		3F949AF48986D708D366021E /* LatchCoreTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LatchCoreTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		4F7D1CF835D0B902FABC3223 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
@@ -247,6 +249,7 @@
 				C704F7C7609A3D89E5D2AB39 /* AppActions.swift */,
 				626DFD7397EE9AB80A706D81 /* AppDelegate.swift */,
 				01219C9AD111129EAA237236 /* Assets.xcassets */,
+				3BE2878753B18647CF8B6388 /* AudioOutputs.swift */,
 				B82698C7DC064D7DFB46B347 /* Bench.swift */,
 				7DE9009A73F9C2902628D499 /* CommandRunner.swift */,
 				5A45F2EAD51DAA8768859144 /* HotKey.swift */,
@@ -474,6 +477,7 @@
 			files = (
 				839724D26D166C7872906C49 /* AppActions.swift in Sources */,
 				EBDFDA024707653AD9F1A5AD /* AppDelegate.swift in Sources */,
+				AE2174F9856BFBB9CE64D442 /* AudioOutputs.swift in Sources */,
 				5A03683CE0E3163018E2AD65 /* Bench.swift in Sources */,
 				8186AE83A4C8D57EE01AD169 /* CommandRunner.swift in Sources */,
 				F4AA631920A1464817FB9C12 /* HotKey.swift in Sources */,

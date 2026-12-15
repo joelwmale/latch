@@ -14,12 +14,41 @@ public struct RunningApp: Sendable, Hashable {
     }
 }
 
+public struct AudioOutput: Sendable, Hashable {
+    public enum Kind: Sendable { case builtIn, headphones, display, usb, airPlay, virtual, other }
+
+    /// CoreAudio's device UID: stable across reconnects, unlike the device ID.
+    public let uid: String
+    public let name: String
+    public let kind: Kind
+    public let isCurrent: Bool
+
+    public init(uid: String, name: String, kind: Kind, isCurrent: Bool) {
+        self.uid = uid
+        self.name = name
+        self.kind = kind
+        self.isCurrent = isCurrent
+    }
+
+    public var symbol: String {
+        switch kind {
+        case .builtIn: "hifispeaker.fill"
+        case .headphones: "headphones"
+        case .display: "display"
+        case .usb: "cable.connector"
+        case .airPlay: "airplayaudio"
+        case .virtual, .other: "speaker.wave.2.fill"
+        }
+    }
+}
+
 public struct SystemCommand: Sendable, Hashable {
     public enum Action: String, Sendable {
         case lock, sleep, sleepDisplays, screenSaver, restart, shutDown, logOut, emptyTrash, ejectAll
         case quitAll, quitApp, forceQuitApp
         case toggleDarkMode, hideOthers, hideAll, toggleMute
         case latchSettings, welcomeTour
+        case switchOutput
     }
 
     /// Also the key usage and query memory are recorded under.
@@ -30,6 +59,7 @@ public struct SystemCommand: Sendable, Hashable {
     public let symbol: String
     public let action: Action
     public let target: RunningApp?
+    public let output: AudioOutput?
 
     /// Destructive or hard to undo: needs a second Return.
     public var needsConfirmation: Bool {
@@ -39,13 +69,15 @@ public struct SystemCommand: Sendable, Hashable {
         }
     }
 
-    public init(id: String, name: String, keywords: [String] = [], symbol: String, action: Action, target: RunningApp? = nil) {
+    public init(id: String, name: String, keywords: [String] = [], symbol: String, action: Action, target: RunningApp? = nil,
+                output: AudioOutput? = nil) {
         self.id = id
         self.name = name
         self.keywords = keywords
         self.symbol = symbol
         self.action = action
         self.target = target
+        self.output = output
     }
 
     public static let builtIn: [SystemCommand] = [
@@ -74,7 +106,7 @@ public struct CommandResult: Sendable, Equatable {
 }
 
 /// Ranks system commands with the same text tiers and learned boosts as apps.
-/// "quit <app>" and "force quit <app>" list running apps. Main-thread only.
+/// "quit <app>" and "force quit <app>" list running apps; "sound" lists audio outputs. Main-thread only.
 public final class CommandIndex {
     struct Prepared {
         let command: SystemCommand
@@ -85,13 +117,15 @@ public final class CommandIndex {
     private let usage: UsageStore
     private let memory: QueryMemory?
     private let runningApps: () -> [RunningApp]
+    private let audioOutputs: () -> [AudioOutput]
     private let builtIn: [Prepared]
 
     public init(usage: UsageStore, memory: QueryMemory? = nil, commands: [SystemCommand] = SystemCommand.builtIn,
-                runningApps: @escaping () -> [RunningApp]) {
+                runningApps: @escaping () -> [RunningApp], audioOutputs: @escaping () -> [AudioOutput] = { [] }) {
         self.usage = usage
         self.memory = memory
         self.runningApps = runningApps
+        self.audioOutputs = audioOutputs
         builtIn = commands.map(Self.prepare)
     }
 
@@ -103,7 +137,7 @@ public final class CommandIndex {
         let query = NormalizedText(text)
         guard query.compact.count >= 2 else { return [] }
         let learned = memory?.scores(normalizedQuery: QueryMemory.normalize(text)) ?? [:]
-        var candidates = builtIn
+        var candidates = builtIn + outputCommands()
         let lowered = text.lowercased().trimmingCharacters(in: .whitespaces)
         if lowered.hasPrefix("quit ") || lowered.hasPrefix("force") {
             candidates += appCommands(force: lowered.hasPrefix("force"))
@@ -116,10 +150,22 @@ public final class CommandIndex {
             }
             guard let best else { continue }
             let id = entry.command.id
-            let score = best.score + Ranking.usageBoost(usage.score(for: id)) + Ranking.queryBoost(learned[id] ?? 0)
+            var score = best.score + Ranking.usageBoost(usage.score(for: id)) + Ranking.queryBoost(learned[id] ?? 0)
+            // Picking an output is nearly always a switch away from the current one.
+            if entry.command.output?.isCurrent == true { score -= Self.currentOutputPenalty }
             results.append(CommandResult(command: entry.command, score: score))
         }
         return results.sorted { $0.score > $1.score }
+    }
+
+    static let currentOutputPenalty: Double = 150
+    static let outputKeywords = ["sound", "sound output", "audio output", "output", "speakers", "headphones"]
+
+    private func outputCommands() -> [Prepared] {
+        audioOutputs().map { output in
+            Self.prepare(SystemCommand(id: "command:output:\(output.uid)", name: output.name, keywords: Self.outputKeywords,
+                                       symbol: output.symbol, action: .switchOutput, output: output))
+        }
     }
 
     private func appCommands(force: Bool) -> [Prepared] {

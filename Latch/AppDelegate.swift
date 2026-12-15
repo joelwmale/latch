@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var icons: IconProvider!
     private var controller: LauncherController!
     private var workflows: WorkflowHost!
+    private var audio: AudioOutputs!
     private var activationObserver: ActivationObserver!
     private var hotKey: HotKey?
     private var statusItem: NSStatusItem?
@@ -46,13 +47,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .flatMap { try? EmojiIndex(contentsOf: $0, usage: usage, memory: memory) }
         webSearches = WebSearchStore(storeURL: directory.appendingPathComponent("searches.json"))
         workflows = WorkflowHost(usage: usage, memory: memory)
+        let audio = AudioOutputs()
+        self.audio = audio
         model = LauncherModel(engine: engine, emoji: emoji, answers: QuickAnswers(rates: rates),
-                              commands: CommandIndex(usage: usage, memory: memory, runningApps: CommandRunner.runningApps),
+                              commands: CommandIndex(usage: usage, memory: memory, runningApps: CommandRunner.runningApps,
+                                                     audioOutputs: { audio.visible }),
                               webSearches: webSearches, files: SpotlightFileSearch(),
                               workflows: workflows.index, workflowFilter: workflows.filter)
         rates.onChange = { [weak self] in self?.model.ratesDidChange() }
+        audio.onChange = { [weak self] in
+            guard let self else { return }
+            model.usageDidChange()
+            settingsModel?.audioOutputs = outputRows()
+        }
 
-        controller = LauncherController(model: model, launcher: AppLauncher(usage: usage), commands: CommandRunner(usage: usage), paster: TextPaster(), usage: usage, icons: icons)
+        controller = LauncherController(model: model, launcher: AppLauncher(usage: usage), commands: CommandRunner(usage: usage, audio: audio), paster: TextPaster(), usage: usage, icons: icons)
         controller.onOpenSettings = { [weak self] in self?.openSettings() }
         controller.onOpenWelcomeTour = { [weak self] in self?.showOnboarding() }
         controller.widgets = widgets
@@ -105,6 +114,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             enableLaunchAtLoginOnce()
             if !OnboardingModel.isCompleted { showOnboarding() }
         }
+    }
+
+    /// Connected outputs, then hidden ones that are not connected, so they can be shown again.
+    private func outputRows() -> [SettingsModel.OutputRow] {
+        let hidden = audio.hidden
+        let connected = audio.all.map { SettingsModel.OutputRow(uid: $0.uid, name: $0.name, isHidden: hidden[$0.uid] != nil, isConnected: true) }
+        let away = hidden.filter { uid, _ in !audio.all.contains { $0.uid == uid } }
+            .map { SettingsModel.OutputRow(uid: $0.key, name: $0.value, isHidden: true, isConnected: false) }
+            .sorted { $0.name < $1.name }
+        return connected + away
     }
 
     @objc private func checkForUpdates() {
@@ -293,6 +312,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.onOpenWorkflowsFolder = { [weak self] in
             guard let self else { return }
             NSWorkspace.shared.open(workflows.library.directory)
+        }
+        settings.audioOutputs = outputRows()
+        settings.onOutputHidden = { [weak self] row, hidden in
+            self?.audio.setHidden(hidden, (row.uid, row.name))
         }
         settings.webSearches = webSearches.searches
         settings.onWebSearchesChange = { [weak self] list in

@@ -173,6 +173,19 @@ final class IndexingTests: XCTestCase {
         }
     }
 
+    /// Panes whose display name is also their executable name were being dropped as "internal".
+    func testPanesNamedLikeTheirExecutableAreIndexed() {
+        let directory = AppCatalog.systemSettingsDirectory
+        let expected = ["Sound": "Sound", "Bluetooth": "Bluetooth", "Appearance": "Appearance", "Network": "Network",
+                        "HeadphoneSettingsExtension": "Headphones"]
+        for (file, name) in expected {
+            guard case .valid(let pane) = AppMetadataReader.read(path: "\(directory)/\(file).appex", preferences: ["en"]) else {
+                XCTFail("\(file) should be indexed"); continue
+            }
+            XCTAssertEqual(pane.displayName, name, file)
+        }
+    }
+
     // MARK: - Latency
 
     /// Install-to-searchable with a query already showing in the panel model, and with the

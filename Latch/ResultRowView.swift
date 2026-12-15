@@ -107,6 +107,8 @@ final class ResultRowView: NSView {
             titleLabel.stringValue = armed ? "\(command.name)?" : command.name
             if armed {
                 subtitle = "Press ↩ again to confirm"
+            } else if let output = command.output {
+                subtitle = output.isCurrent ? "Current sound output" : "Sound output"
             }
             if let path = command.target?.path {
                 showPathIcon(path, icons: icons)

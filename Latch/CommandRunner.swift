@@ -7,9 +7,11 @@ import LatchCore
 /// and pmset.
 final class CommandRunner {
     private let usage: UsageStore
+    private let audio: AudioOutputs?
 
-    init(usage: UsageStore) {
+    init(usage: UsageStore, audio: AudioOutputs? = nil) {
         self.usage = usage
+        self.audio = audio
     }
 
     func recordUse(_ command: SystemCommand) {
@@ -40,6 +42,13 @@ final class CommandRunner {
             break // Opened by LauncherController, which owns the windows.
         case .toggleMute:
             runScript("set volume output muted not (output muted of (get volume settings))", "Toggle Mute")
+        case .switchOutput:
+            guard let output = command.output else { return }
+            if audio?.select(uid: output.uid) == true {
+                ToastWindow.show(title: "Sound output", text: output.name)
+            } else {
+                ToastWindow.show(title: "Couldn't switch output", text: "\(output.name) is no longer connected", isError: true)
+            }
         }
     }
 

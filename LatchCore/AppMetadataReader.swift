@@ -69,6 +69,11 @@ public enum AppMetadataReader {
 
     static let knownPaneNames: [String: [String]] = ["PowerPreferences": ["Battery", "Energy", "Power"]]
 
+    /// A joined-up identifier such as "DisplaysExt" or "PowerPreferences", never a real pane title.
+    static func isInternalPaneName(_ name: String) -> Bool {
+        !name.contains(" ") && name.range(of: "[a-z][A-Z]", options: .regularExpression) != nil
+    }
+
     /// A System Settings pane (an ExtensionKit extension). `.incomplete` when it is not one.
     static func readSettingsPane(path: String, preferences: [String]) -> BundleReadResult {
         guard let fingerprint = fingerprint(path: path) else { return .missing }
@@ -86,19 +91,19 @@ public enum AppMetadataReader {
         }
         let resources = (path as NSString).appendingPathComponent("Contents/Resources")
         let localized = localizedInfo(resources: resources, preferences: preferences, development: info["CFBundleDevelopmentRegion"] as? String)
-        // Pane bundle names are internal ("DisplaysExt"); only a display name is shown to users.
-        // A few panes carry only their internal name ("HeadphoneSettingsExtension"). Fall back to
-        // a known name, then the search-terms name ("Headphones"); never show the internal one.
+        // Some pane names are internal ("DisplaysExt", "HeadphoneSettingsExtension", "NetworkSearchGroups").
+        // Fall back to a known name, then the search-terms name, then the executable, skipping internal ones.
         let internalName = info["CFBundleExecutable"] as? String
-        var candidates = localized.compactMap { $0["CFBundleDisplayName"] }.filter { $0 != internalName }
+        var candidates = (localized.compactMap { $0["CFBundleDisplayName"] } + [info["CFBundleDisplayName"] as? String].compactMap { $0 })
+            .filter { !isInternalPaneName($0) }
         if candidates.isEmpty {
             if let known = internalName.flatMap({ knownPaneNames[$0] }) {
                 candidates = known
-            } else if let term = settings?["searchTermsFileName"] as? String, term != internalName {
-                candidates = [term]
+            } else {
+                candidates = [settings?["searchTermsFileName"] as? String, internalName]
+                    .compactMap { $0 }.filter { !isInternalPaneName($0) }.prefix(1).map { $0 }
             }
         }
-        candidates += [info["CFBundleDisplayName"] as? String].compactMap { $0 }.filter { $0 != internalName }
         var names: [String] = []
         for name in candidates where !names.contains(name) {
             names.append(name)

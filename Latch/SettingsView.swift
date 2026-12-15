@@ -32,6 +32,16 @@ final class SettingsModel: ObservableObject {
         didSet { UserDefaults.standard.set(followsActiveWindow, forKey: ActiveScreen.followsWindowKey) }
     }
 
+    struct OutputRow: Identifiable, Equatable {
+        let uid: String
+        let name: String
+        let isHidden: Bool
+        let isConnected: Bool
+        var id: String { uid }
+    }
+    @Published var audioOutputs: [OutputRow] = []
+    var onOutputHidden: ((OutputRow, Bool) -> Void)?
+
     @Published var workflows: [Workflow] = []
     @Published var brokenWorkflows: [WorkflowLibrary.Broken] = []
     @Published var requestedPage: SettingsPage?
