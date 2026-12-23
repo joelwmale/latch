@@ -244,7 +244,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func sortedApps(_ records: [AppRecord]) -> [AppRecord] {
-        records.sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
+        records.collapsingCopies().sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
     }
 
     /// One settings model, shared by the Settings window and onboarding.

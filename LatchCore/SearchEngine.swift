@@ -60,7 +60,7 @@ public final class SearchEngine {
 
     public func update(records: [AppRecord]) {
         var cache: [String: (BundleFingerprint, [NormalizedText])] = [:]
-        prepared = records.map { record in
+        prepared = records.collapsingCopies().map { record in
             let names: [NormalizedText]
             if let cached = namesCache[record.path], cached.0 == record.fingerprint, cached.1.map(\.original) == record.names {
                 names = cached.1
@@ -133,7 +133,7 @@ public final class SearchEngine {
 
     private func boost(for record: AppRecord) -> Double {
         let base = Ranking.usageBoost(usage.score(for: record.key))
-        // Among duplicate installs of one app, the copy last used goes first.
+        // Among differently named installs of one app, the copy last used goes first.
         return base > 0 && usage.lastPath(for: record.key) == record.path ? base + 0.5 : base
     }
 

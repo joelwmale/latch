@@ -184,12 +184,36 @@ final class RankingTests: XCTestCase {
         XCTAssertEqual(names("term").first, "Terminal", "still found by typing")
     }
 
-    func testDuplicateInstallsPreferTheCopyLastUsed() {
-        let a = Fixtures.record("Xcode", bundleID: "com.apple.dt.Xcode", path: "/Applications/Xcode.app")
-        let b = Fixtures.record("Xcode", bundleID: "com.apple.dt.Xcode", path: "/Applications/Beta/Xcode.app")
+    func testCopiesOfOneAppShowOnceAsTheNewestVersion() {
+        var old = Fixtures.record("Prism", path: "/Applications/Prism.app")
+        old.version = "0.7.9"
+        var new = Fixtures.record("Prism", path: "/Users/me/Applications/Prism.app")
+        new.version = "0.7.10"
+        usage.record(.launcherLaunch, key: old.key, path: old.path)
+
+        for records in [[old, new], [new, old]] {
+            engine.update(records: records)
+            XCTAssertEqual(engine.search("prism").map(\.record.path), [new.path])
+            XCTAssertEqual(engine.recent().map(\.record.path), [new.path])
+        }
+
+        engine.update(records: [old])
+        XCTAssertEqual(engine.search("prism").map(\.record.path), [old.path])
+    }
+
+    func testCopiesWithDifferentNamesBothShowWithTheLastUsedFirst() {
+        let a = Fixtures.record("Xcode A", bundleID: "com.apple.dt.Xcode")
+        let b = Fixtures.record("Xcode B", bundleID: "com.apple.dt.Xcode")
         engine.update(records: Fixtures.apps + [a, b])
         usage.record(.launcherLaunch, key: b.key, path: b.path)
         XCTAssertEqual(engine.search("xcode").map(\.record.path).prefix(2), [b.path, a.path])
+    }
+
+    func testDifferentAppsSharingANameBothShow() {
+        let a = Fixtures.record("Notes", bundleID: "com.example.one", path: "/Applications/Notes.app")
+        let b = Fixtures.record("Notes", bundleID: "com.example.two", path: "/Applications/Other/Notes.app")
+        engine.update(records: [a, b])
+        XCTAssertEqual(engine.search("notes").count, 2)
     }
 
     // MARK: - Live updates

@@ -47,3 +47,37 @@ public struct AppRecord: Codable, Hashable, Sendable, Identifiable {
         self.fingerprint = fingerprint
     }
 }
+
+private struct CopyIdentity: Hashable {
+    let key: String
+    let displayName: String
+}
+
+extension Array where Element == AppRecord {
+    /// One record per app and name, the newest version of each. Copies the user can tell
+    /// apart by name (Xcode, Xcode-beta) are all kept.
+    public func collapsingCopies() -> [AppRecord] {
+        var kept: [AppRecord] = []
+        var positions: [CopyIdentity: Int] = [:]
+        for record in self {
+            let identity = CopyIdentity(key: record.key, displayName: record.displayName)
+            guard let position = positions[identity] else {
+                positions[identity] = kept.count
+                kept.append(record)
+                continue
+            }
+            if record.isPreferredCopy(over: kept[position]) { kept[position] = record }
+        }
+        return kept
+    }
+}
+
+private extension AppRecord {
+    func isPreferredCopy(over other: AppRecord) -> Bool {
+        switch (version ?? "").compare(other.version ?? "", options: .numeric) {
+        case .orderedDescending: return true
+        case .orderedAscending: return false
+        case .orderedSame: return path < other.path
+        }
+    }
+}
