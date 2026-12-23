@@ -4,6 +4,10 @@ INSTALLED := /Applications/$(APP)
 BUNDLE_ID := com.joelmale.Latch
 DATA := $(HOME)/Library/Application Support/Latch
 XCODEBUILD := xcodebuild -project Latch.xcodeproj -scheme Latch -derivedDataPath build/dd
+# Sparkle compares build numbers: unstamped, a local build looks older than any release and
+# gets replaced by it. Tools/release.sh numbers builds the same way.
+VERSION_STAMP = MARKETING_VERSION=$(shell git describe --tags --abbrev=0 | sed 's/^v//') \
+	CURRENT_PROJECT_VERSION=$(shell git rev-list --count HEAD)
 
 .PHONY: project build test test-release install fresh restore release
 
@@ -11,7 +15,7 @@ project:
 	xcodegen generate --quiet
 
 build: project
-	$(XCODEBUILD) -configuration Release build -quiet
+	$(XCODEBUILD) -configuration Release $(VERSION_STAMP) build -quiet
 
 test: project
 	$(XCODEBUILD) test
